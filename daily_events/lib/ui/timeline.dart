@@ -1,0 +1,605 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../domain/event.dart';
+import '../domain/summary.dart';
+import 'detail.dart';
+import 'editor.dart';
+import 'format.dart';
+import 'theme.dart';
+
+class TimelinePage extends StatefulWidget {
+  const TimelinePage({super.key, this.initialEvents = const []});
+  final List<Event> initialEvents;
+  @override
+  State<TimelinePage> createState() => _TimelinePageState();
+}
+
+class _TimelinePageState extends State<TimelinePage> {
+  late final List<Event> _events;
+  final _nowKey = GlobalKey();
+  final _dayKeys = <DateTime, GlobalKey>{};
+  final _eventKeys = <String, GlobalKey>{};
+  late final Timer _clock;
+  bool _undated = false;
+  DateTime? _extraDay;
+  String? _highlight;
+
+  @override
+  void initState() {
+    super.initState();
+    _events = [...widget.initialEvents];
+    _clock = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollTo(_nowKey));
+  }
+
+  @override
+  void dispose() {
+    _clock.cancel();
+    super.dispose();
+  }
+
+  void _scrollTo(GlobalKey key) {
+    final target = key.currentContext;
+    if (target != null) {
+      Scrollable.ensureVisible(
+        target,
+        alignment: .35,
+        duration: const Duration(milliseconds: 300),
+      );
+    }
+  }
+
+  Future<void> _edit({Event? event, DateTime? date}) async {
+    final result = await Navigator.of(context).push<Event>(
+      MaterialPageRoute(
+        builder: (_) => EventEditor(event: event, initialDate: date),
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      final index = _events.indexWhere((item) => item.id == result.id);
+      if (index < 0) {
+        _events.add(result);
+      } else {
+        _events[index] = result;
+      }
+      _undated = result.date == null;
+      _highlight = result.id;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final key = _eventKeys[result.id];
+      if (key != null) _scrollTo(key);
+    });
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('已保存 · 当前预览版仅保留本次运行的记录')));
+  }
+
+  Future<void> _open(Event event, {bool notes = false}) async {
+    final edit = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => EventDetail(event: event, focusNotes: notes),
+      ),
+    );
+    if (edit == true && mounted) await _edit(event: event);
+  }
+
+  void _goNow() {
+    setState(() => _undated = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollTo(_nowKey));
+  }
+
+  Future<void> _jump() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _extraDay ?? DateTime.now(),
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100, 12, 31),
+    );
+    if (date == null || !mounted) return;
+    setState(() {
+      _extraDay = dayOf(date);
+      _undated = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scrollTo(_dayKeys[_extraDay]!),
+    );
+  }
+
+  Future<void> _search() async {
+    final event = await showSearch<Event?>(
+      context: context,
+      delegate: _EventSearch(_events),
+    );
+    if (event != null && mounted) await _open(event);
+  }
+
+  void _summary() {
+    final today = dayOf(DateTime.now());
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('未来三天', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 8),
+              const Text(
+                '仅汇总已记录的安排，空白时段不代表实际空闲。',
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
+              const SizedBox(height: 20),
+              for (var i = 0; i < 3; i++)
+                _summaryDay(
+                  DateTime(today.year, today.month, today.day + i),
+                  today,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _summaryDay(DateTime day, DateTime now) {
+    final summary = summarizeDay(_events, day);
+    final minutes = summary.occupied.inMinutes;
+    final duration = minutes >= 60
+        ? '${minutes ~/ 60} 小时${minutes % 60 == 0 ? '' : ' ${minutes % 60} 分钟'}'
+        : '$minutes 分钟';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${relativeDay(day, now)}  ${dayLabel(day)}'),
+          const SizedBox(height: 6),
+          Text(
+            minutes == 0 ? '暂无明确时长的定时安排' : '已记录占用 $duration',
+            style: const TextStyle(color: accent),
+          ),
+          if (summary.untimed > 0)
+            Text(
+              '${summary.untimed} 项未定时间',
+              style: const TextStyle(color: muted, fontSize: 12),
+            ),
+          if (summary.openEnded > 0)
+            Text(
+              '${summary.openEnded} 项结束时间未定',
+              style: const TextStyle(color: muted, fontSize: 12),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final today = dayOf(now);
+    final undated = _events.where((event) => event.date == null).toList();
+    final dates = <DateTime>{
+      today,
+      DateTime(today.year, today.month, today.day + 1),
+      ?_extraDay,
+      for (final event in _events)
+        if (event.date != null) dayOf(event.date!),
+      for (final event in _events)
+        if (event.end != null && dayOf(event.end!) != dayOf(event.date!))
+          dayOf(event.end!),
+    }.toList()..sort();
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 18, 12, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    dayLabel(today),
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '日常',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '搜索事件',
+                        onPressed: _search,
+                        icon: const Icon(Icons.search, size: 23),
+                      ),
+                      PopupMenuButton<String>(
+                        tooltip: '更多',
+                        icon: const Icon(Icons.more_horiz),
+                        onSelected: (value) {
+                          if (value == 'date') {
+                            _jump();
+                          } else {
+                            showDialog<void>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: const Text('开发预览'),
+                                content: const Text(
+                                  '本轮用于核对界面与基础操作。记录暂时只保留在本次运行中，关闭或更新后可能丢失。请勿作为唯一记录来源。',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(context),
+                                    child: const Text('知道了'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'date', child: Text('跳转日期')),
+                          PopupMenuItem(value: 'about', child: Text('开发说明')),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _pill('未来几天', _summary, icon: Icons.expand_more),
+                      _pill(
+                        '尚未安排  ${undated.length}',
+                        () => setState(() => _undated = !_undated),
+                        selected: _undated,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_undated) ...[
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 16),
+                          child: Text('尚未安排'),
+                        ),
+                        if (undated.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 32),
+                            child: Text(
+                              '还没有未安排日期的事项',
+                              style: TextStyle(color: muted),
+                            ),
+                          ),
+                        for (final event in undated) _card(event, now),
+                      ] else
+                        for (final date in dates) _day(date, now),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton.icon(
+                    onPressed: _goNow,
+                    style: TextButton.styleFrom(
+                      foregroundColor: muted,
+                      minimumSize: const Size(48, 52),
+                    ),
+                    icon: const Icon(Icons.my_location_outlined, size: 20),
+                    label: const Text('回到现在', style: TextStyle(fontSize: 12)),
+                  ),
+                  const SizedBox(width: 16),
+                  FloatingActionButton(
+                    tooltip: '新增事件',
+                    onPressed: () => _edit(),
+                    child: const Icon(Icons.add, size: 26),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pill(
+    String title,
+    VoidCallback onTap, {
+    IconData? icon,
+    bool selected = false,
+  }) => TextButton(
+    onPressed: onTap,
+    style: TextButton.styleFrom(
+      backgroundColor: selected ? line : wash,
+      foregroundColor: ink,
+      minimumSize: const Size(48, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 13),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.normal),
+        ),
+        if (icon != null) ...[const SizedBox(width: 5), Icon(icon, size: 18)],
+      ],
+    ),
+  );
+
+  Widget _day(DateTime date, DateTime now) {
+    final items =
+        _events
+            .where(
+              (event) =>
+                  event.date != null &&
+                  (dayOf(event.date!) == date ||
+                      (event.start != null &&
+                          event.end != null &&
+                          event.start!.isBefore(date) &&
+                          event.end!.isAfter(date))),
+            )
+            .toList()
+          ..sort((a, b) {
+            final compare = (a.start ?? dayOf(a.date!)).compareTo(
+              b.start ?? dayOf(b.date!),
+            );
+            return compare != 0 ? compare : a.id.compareTo(b.id);
+          });
+    final isToday = date == dayOf(now);
+    var marker = false;
+    final rows = <Widget>[];
+    for (final event in items) {
+      if (isToday &&
+          !marker &&
+          event.start != null &&
+          event.start!.isAfter(now)) {
+        rows.add(_now(now));
+        marker = true;
+      }
+      rows.add(_card(event, now, continuation: dayOf(event.date!) != date));
+    }
+    if (isToday && !marker) rows.add(_now(now));
+    final hasTimed = items.any(
+      (event) => event.start != null && !event.cancelled,
+    );
+    return Column(
+      key: _dayKeys.putIfAbsent(date, GlobalKey.new),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 16, bottom: 18),
+          child: Wrap(
+            spacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                relativeDay(date, now),
+                style: const TextStyle(fontSize: 14),
+              ),
+              Text(
+                dayLabel(date, weekday: !isToday),
+                style: const TextStyle(color: muted, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        ...rows,
+        if (!hasTimed)
+          const Padding(
+            padding: EdgeInsets.only(left: 22, top: 8, bottom: 12),
+            child: Text('暂无定时安排', style: TextStyle(color: muted, fontSize: 12)),
+          ),
+        Align(
+          alignment: Alignment.center,
+          child: IconButton(
+            tooltip: '在此日期新增',
+            onPressed: () => _edit(date: date),
+            icon: const Icon(Icons.add, size: 18, color: muted),
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.only(top: 8, bottom: 4),
+          child: Divider(),
+        ),
+      ],
+    );
+  }
+
+  Widget _now(DateTime now) => Padding(
+    key: _nowKey,
+    padding: const EdgeInsets.symmetric(vertical: 18),
+    child: Row(
+      children: [
+        const Expanded(child: Divider(color: Color(0xff9cae9f))),
+        const SizedBox(width: 10),
+        Text(
+          '现在 ${timeLabel(now)}',
+          style: const TextStyle(color: accent, fontSize: 12),
+        ),
+        const SizedBox(width: 10),
+        const Expanded(child: Divider(color: Color(0xff9cae9f))),
+      ],
+    ),
+  );
+
+  Widget _card(Event event, DateTime now, {bool continuation = false}) {
+    final ended = event.statusAt(now) == EventStatus.ended;
+    final timed = event.start != null;
+    return Padding(
+      key: continuation
+          ? null
+          : _eventKeys.putIfAbsent(event.id, GlobalKey.new),
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: const Border(left: BorderSide(color: line)),
+        ),
+        child: Stack(
+          children: [
+            if (timed)
+              Positioned(
+                left: 0,
+                top: 11,
+                child: Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: ended ? muted : accent,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(left: 16),
+              child: Material(
+                color: _highlight == event.id ? wash : Colors.transparent,
+                borderRadius: BorderRadius.circular(8),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => _open(event),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 4, 0, 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (timed)
+                                Text(
+                                  continuation
+                                      ? '继续中 · ${eventTime(event)}'
+                                      : '${eventTime(event)}${ended ? '  已结束' : ''}',
+                                  style: const TextStyle(
+                                    color: muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              if (timed) const SizedBox(height: 5),
+                              Text(
+                                event.title,
+                                style: TextStyle(
+                                  fontSize: timed ? 18 : 16,
+                                  height: 1.5,
+                                  color: event.cancelled ? muted : ink,
+                                ),
+                              ),
+                              if (!timed || event.location.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  timed ? event.location : '未定时间',
+                                  style: const TextStyle(
+                                    color: muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: '查看备注',
+                          onPressed: () => _open(event, notes: true),
+                          icon: const Icon(
+                            Icons.note_outlined,
+                            color: muted,
+                            size: 20,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EventSearch extends SearchDelegate<Event?> {
+  _EventSearch(this.events) : super(searchFieldLabel: '搜索标题、地点或备注');
+  final List<Event> events;
+  @override
+  List<Widget> buildActions(BuildContext context) => [
+    IconButton(
+      tooltip: '清空搜索',
+      onPressed: () => query = '',
+      icon: const Icon(Icons.close),
+    ),
+  ];
+  @override
+  Widget buildLeading(BuildContext context) => IconButton(
+    tooltip: '返回',
+    onPressed: () => close(context, null),
+    icon: const BackButtonIcon(),
+  );
+  @override
+  Widget buildResults(BuildContext context) => _results(context);
+  @override
+  Widget buildSuggestions(BuildContext context) => _results(context);
+  Widget _results(BuildContext context) {
+    if (query.trim().isEmpty) {
+      return const Center(
+        child: Text('搜索过去与未来的记录', style: TextStyle(color: muted)),
+      );
+    }
+    final needle = query.trim().toLowerCase();
+    final matches = events
+        .where(
+          (e) => [
+            e.title,
+            e.location,
+            e.notes,
+          ].any((value) => value.toLowerCase().contains(needle)),
+        )
+        .toList();
+    if (matches.isEmpty) {
+      return const Center(
+        child: Text('没有找到相关事件', style: TextStyle(color: muted)),
+      );
+    }
+    return ListView(
+      children: [
+        for (final event in matches)
+          ListTile(
+            title: Text(event.title),
+            subtitle: Text(
+              event.date == null
+                  ? '尚未安排'
+                  : '${dayLabel(event.date!)}  ${eventTime(event)}',
+            ),
+            onTap: () => close(context, event),
+          ),
+      ],
+    );
+  }
+}
