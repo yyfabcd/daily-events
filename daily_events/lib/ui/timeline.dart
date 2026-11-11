@@ -9,16 +9,19 @@ import 'editor.dart';
 import 'format.dart';
 import 'theme.dart';
 import 'background.dart';
+import '../data/event_store.dart';
 
 class TimelinePage extends StatefulWidget {
-  const TimelinePage({super.key, this.initialEvents = const []});
-  final List<Event> initialEvents;
+  const TimelinePage({super.key, required this.store});
+  final EventStore store;
   @override
   State<TimelinePage> createState() => _TimelinePageState();
 }
 
 class _TimelinePageState extends State<TimelinePage> {
-  late final List<Event> _events;
+  final List<Event> _events = [];
+  bool _loading = true;
+  bool _loadError = false;
   final _nowKey = GlobalKey();
   final _dayKeys = <DateTime, GlobalKey>{};
   final _eventKeys = <String, GlobalKey>{};
@@ -30,13 +33,37 @@ class _TimelinePageState extends State<TimelinePage> {
   @override
   void initState() {
     super.initState();
-    _events = [...widget.initialEvents];
+    _load();
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
         setState(() {});
       }
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollTo(_nowKey));
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _loadError = false;
+    });
+    try {
+      final events = await widget.store.loadEvents();
+      if (!mounted) return;
+      setState(() {
+        _events
+          ..clear()
+          ..addAll(events);
+        _loading = false;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollTo(_nowKey));
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadError = true;
+        });
+      }
+    }
   }
 
   @override
@@ -59,7 +86,8 @@ class _TimelinePageState extends State<TimelinePage> {
   Future<void> _edit({Event? event, DateTime? date}) async {
     final result = await Navigator.of(context).push<Event>(
       DailyPageRoute(
-        builder: (_) => EventEditor(event: event, initialDate: date),
+        builder: (_) =>
+            EventEditor(store: widget.store, event: event, initialDate: date),
       ),
     );
     if (!mounted || result == null) return;
@@ -84,7 +112,7 @@ class _TimelinePageState extends State<TimelinePage> {
       });
     }
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('已保存 · 当前预览版仅保留本次运行的记录')));
+        .showSnackBar(const SnackBar(content: Text('已保存到本机')));
   }
 
   Future<void> _open(Event event, {bool notes = false}) async {
@@ -92,6 +120,7 @@ class _TimelinePageState extends State<TimelinePage> {
       DailyPageRoute(
         builder: (_) => EventDetail(
           event: event,
+          store: widget.store,
           focusNotes: notes,
           onChanged: (result) => _store(result, locate: false),
         ),
@@ -251,7 +280,7 @@ class _TimelinePageState extends State<TimelinePage> {
                                   builder: (context) => AlertDialog(
                                     title: const Text('开发预览'),
                                     content: const Text(
-                                      '本轮用于核对界面与基础操作。记录暂时只保留在本次运行中，关闭或更新后可能丢失。请勿作为唯一记录来源。',
+                                      '事件与草稿保存在本机，关闭和重开应用后仍会保留。备份恢复尚未开发；卸载应用或清除应用数据会删除本地记录。',
                                     ),
                                     actions: [
                                       TextButton(
@@ -303,7 +332,25 @@ class _TimelinePageState extends State<TimelinePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (_undated) ...[
+                        if (_loading)
+                          const Padding(
+                            padding: EdgeInsets.all(32),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (_loadError)
+                          ColorPanel(
+                            color: mist,
+                            child: Column(
+                              children: [
+                                const Text('记录读取失败，已有数据未被清空'),
+                                TextButton(
+                                  onPressed: _load,
+                                  child: const Text('重试读取'),
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (_undated) ...[
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 16),
                             child: Text('尚未安排'),
@@ -342,7 +389,7 @@ class _TimelinePageState extends State<TimelinePage> {
                     const SizedBox(width: 16),
                     FloatingActionButton(
                       tooltip: '新增事件',
-                      onPressed: () => _edit(),
+                      onPressed: _loading || _loadError ? null : () => _edit(),
                       child: const Icon(Icons.add, size: 26),
                     ),
                   ],
@@ -399,7 +446,9 @@ class _TimelinePageState extends State<TimelinePage> {
             final compare = (a.start ?? dayOf(a.date!)).compareTo(
               b.start ?? dayOf(b.date!),
             );
-            return compare != 0 ? compare : a.id.compareTo(b.id);
+            if (compare != 0) return compare;
+            final order = a.sortOrder.compareTo(b.sortOrder);
+            return order != 0 ? order : a.id.compareTo(b.id);
           });
     final isToday = date == dayOf(now);
     var marker = false;

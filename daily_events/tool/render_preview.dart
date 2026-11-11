@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:daily_events/domain/event.dart';
+import 'package:daily_events/data/event_store.dart';
 import 'package:daily_events/ui/detail.dart';
 import 'package:daily_events/ui/editor.dart';
 import 'package:daily_events/ui/theme.dart';
@@ -78,12 +79,14 @@ void main() {
       '${Directory.current.parent.path}/.local/previews',
     );
     await tester.runAsync(() => output.create(recursive: true));
+    final store = MemoryEventStore(events);
     final pages = <String, Widget>{
-      'timeline': TimelinePage(initialEvents: events),
+      'timeline': TimelinePage(store: store),
       'editor': EventEditor(
+        store: store,
         event: Event(id: 'print', title: '打印简历', date: today),
       ),
-      'detail': EventDetail(event: company),
+      'detail': EventDetail(store: store, event: company),
       'time-picker': Scaffold(
         body: Center(
           child: TimeWheelPicker(

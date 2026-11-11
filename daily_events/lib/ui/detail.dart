@@ -7,15 +7,18 @@ import 'format.dart';
 import 'theme.dart';
 import 'editor.dart';
 import 'background.dart';
+import '../data/event_store.dart';
 
 class EventDetail extends StatefulWidget {
   const EventDetail({
     super.key,
     required this.event,
+    required this.store,
     this.focusNotes = false,
     this.onChanged,
   });
   final Event event;
+  final EventStore store;
   final bool focusNotes;
   final ValueChanged<Event>? onChanged;
   @override
@@ -56,7 +59,8 @@ class _EventDetailState extends State<EventDetail> {
   Future<void> _edit({bool notes = false}) async {
     final result = await Navigator.of(context).push<Event>(
       DailyPageRoute(
-        builder: (_) => EventEditor(event: _event, focusNotes: notes),
+        builder: (_) =>
+            EventEditor(store: widget.store, event: _event, focusNotes: notes),
       ),
     );
     if (result == null || !mounted) return;

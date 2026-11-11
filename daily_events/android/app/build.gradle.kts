@@ -1,8 +1,16 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Flutter rewrites integration-test targets to a generated entry point.
+// Use the explicit phase define rather than relying on that entry-point path.
+val storageTestBuild = providers.gradleProperty("dart-defines").orNull.orEmpty()
+    .split(",").filter { it.isNotBlank() }
+    .any { String(Base64.getDecoder().decode(it), Charsets.UTF_8).startsWith("PERSISTENCE_PHASE=") }
 
 android {
     namespace = "dev.local.daily_events"
@@ -16,7 +24,8 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "dev.local.daily_events"
+        applicationId = if (storageTestBuild) "dev.local.daily_events.storage_test" else "dev.local.daily_events"
+        manifestPlaceholders["applicationLabel"] = if (storageTestBuild) "日常·存储测试" else "日常"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

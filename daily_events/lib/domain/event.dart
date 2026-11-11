@@ -23,6 +23,7 @@ class Event {
     this.location = '',
     this.notes = '',
     this.cancelled = false,
+    this.sortOrder = 0,
   }) {
     if (title.trim().isEmpty) throw ArgumentError('标题不能为空');
     if (date == null && (start != null || end != null)) {
@@ -43,6 +44,7 @@ class Event {
   final String location;
   final String notes;
   final bool cancelled;
+  final int sortOrder;
 
   EventStatus statusAt(DateTime now) {
     if (cancelled) return EventStatus.cancelled;

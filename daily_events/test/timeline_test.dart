@@ -1,4 +1,5 @@
 import 'package:daily_events/domain/event.dart';
+import 'package:daily_events/data/event_store.dart';
 import 'package:daily_events/ui/timeline.dart';
 import 'package:daily_events/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -15,7 +16,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: dailyTheme(),
-        home: TimelinePage(initialEvents: [event]),
+        home: TimelinePage(store: MemoryEventStore([event])),
       ),
     );
     await tester.pumpAndSettle();
@@ -51,7 +52,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: dailyTheme(),
-        home: TimelinePage(initialEvents: [event]),
+        home: TimelinePage(store: MemoryEventStore([event])),
       ),
     );
     await tester.pumpAndSettle();
@@ -86,7 +87,7 @@ void main() {
               .copyWith(textScaler: const TextScaler.linear(2)),
           child: child!,
         ),
-        home: TimelinePage(initialEvents: [event]),
+        home: TimelinePage(store: MemoryEventStore([event])),
       ),
     );
     await tester.pumpAndSettle();

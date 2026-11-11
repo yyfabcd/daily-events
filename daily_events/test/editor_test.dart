@@ -1,6 +1,7 @@
 import 'package:daily_events/main.dart';
 import 'package:daily_events/domain/event.dart';
 import 'package:daily_events/ui/editor.dart';
+import 'package:daily_events/data/event_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -22,7 +23,10 @@ void main() {
               onPressed: () async {
                 saved = await Navigator.of(context).push<Event>(
                   MaterialPageRoute(
-                    builder: (_) => EventEditor(event: original),
+                    builder: (_) => EventEditor(
+                      store: MemoryEventStore([original]),
+                      event: original,
+                    ),
                   ),
                 );
               },
@@ -45,7 +49,8 @@ void main() {
     expect(saved!.end, DateTime(2026, 11, 13, 1));
   });
   testWidgets('只填标题保存，可打开详情并编辑，返回不提交', (tester) async {
-    await tester.pumpWidget(const DailyApp());
+    await tester.pumpWidget(DailyApp(store: MemoryEventStore()));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('新增事件'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('保存'));
