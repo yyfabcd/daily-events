@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 
 // Water, water lilies and late-afternoon light: flat Monet-inspired fields.
-const ink = Color(0xff293e42);
-const muted = Color(0xff506465);
-const accent = Color(0xff355e60);
-const paper = Color(0xfff4f2eb);
-const line = Color(0xffced8d1);
-const wash = Color(0xffe7ece1);
-const sage = Color(0xffdae5d5);
-const water = Color(0xffdce8ef);
-const lavender = Color(0xffe4dff0);
-const peach = Color(0xfff0ddd0);
-const butter = Color(0xffeee7cf);
+const ink = Color(0xff293f3c);
+const muted = Color(0xff4f6760);
+const accent = Color(0xff426b60);
+const paper = Color(0xfff2f5ee);
+const line = Color(0xffc5d5c9);
+const wash = Color(0xffeaf0e7);
+const sage = Color(0xffdfe8dc);
+const water = Color(0xffdfeae5);
+const mist = Color(0xffe9efe7);
+const reed = Color(0xffe3ece0);
+const light = Color(0xfff0f3e8);
 
 class ColorPanel extends StatelessWidget {
   const ColorPanel({
@@ -26,7 +26,7 @@ class ColorPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: color,
+      color: color.withValues(alpha: .94),
       borderRadius: BorderRadius.circular(24),
     ),
     child: Padding(padding: padding, child: child),
@@ -97,7 +97,7 @@ ThemeData dailyTheme() => ThemeData(
     bodySmall: TextStyle(fontSize: 12, color: muted, height: 1.5),
   ),
   appBarTheme: const AppBarTheme(
-    backgroundColor: paper,
+    backgroundColor: Colors.transparent,
     foregroundColor: ink,
     surfaceTintColor: Colors.transparent,
     elevation: 0,

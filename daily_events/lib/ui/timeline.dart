@@ -8,6 +8,7 @@ import 'detail.dart';
 import 'editor.dart';
 import 'format.dart';
 import 'theme.dart';
+import 'background.dart';
 
 class TimelinePage extends StatefulWidget {
   const TimelinePage({super.key, this.initialEvents = const []});
@@ -206,142 +207,149 @@ class _TimelinePageState extends State<TimelinePage> {
         if (event.end != null && dayOf(event.end!) != dayOf(event.date!))
           dayOf(event.end!),
     }.toList()..sort();
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: ColorPanel(
-                color: sage,
-                padding: const EdgeInsets.fromLTRB(20, 18, 8, 18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      dayLabel(today),
-                      style: const TextStyle(color: muted, fontSize: 12),
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '日常',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: '搜索事件',
-                          onPressed: _search,
-                          icon: const Icon(Icons.search, size: 23),
-                        ),
-                        PopupMenuButton<String>(
-                          tooltip: '更多',
-                          icon: const Icon(Icons.more_horiz),
-                          onSelected: (value) {
-                            if (value == 'date') {
-                              _jump();
-                            } else {
-                              showDialog<void>(
-                                context: context,
-                                builder: (context) => AlertDialog(
-                                  title: const Text('开发预览'),
-                                  content: const Text(
-                                    '本轮用于核对界面与基础操作。记录暂时只保留在本次运行中，关闭或更新后可能丢失。请勿作为唯一记录来源。',
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(context),
-                                      child: const Text('知道了'),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }
-                          },
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(value: 'date', child: Text('跳转日期')),
-                            PopupMenuItem(value: 'about', child: Text('开发说明')),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _pill(
-                          '未来几天',
-                          _summary,
-                          icon: Icons.expand_more,
-                          color: water,
-                        ),
-                        _pill(
-                          '尚未安排  ${undated.length}',
-                          () => setState(() => _undated = !_undated),
-                          selected: _undated,
-                          color: lavender,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+    return MonetBackdrop(
+      scene: MonetScene.pond,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: ColorPanel(
+                  color: sage,
+                  padding: const EdgeInsets.fromLTRB(20, 18, 8, 18),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (_undated) ...[
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 16),
-                          child: Text('尚未安排'),
-                        ),
-                        if (undated.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 32),
+                      Text(
+                        dayLabel(today),
+                        style: const TextStyle(color: muted, fontSize: 12),
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
                             child: Text(
-                              '还没有未安排日期的事项',
-                              style: TextStyle(color: muted),
+                              '日常',
+                              style: Theme.of(context).textTheme.titleLarge,
                             ),
                           ),
-                        for (final event in undated) _card(event, now),
-                      ] else
-                        for (final date in dates) _day(date, now),
+                          IconButton(
+                            tooltip: '搜索事件',
+                            onPressed: _search,
+                            icon: const Icon(Icons.search, size: 23),
+                          ),
+                          PopupMenuButton<String>(
+                            tooltip: '更多',
+                            icon: const Icon(Icons.more_horiz),
+                            onSelected: (value) {
+                              if (value == 'date') {
+                                _jump();
+                              } else {
+                                showDialog<void>(
+                                  context: context,
+                                  builder: (context) => AlertDialog(
+                                    title: const Text('开发预览'),
+                                    content: const Text(
+                                      '本轮用于核对界面与基础操作。记录暂时只保留在本次运行中，关闭或更新后可能丢失。请勿作为唯一记录来源。',
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.pop(context),
+                                        child: const Text('知道了'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }
+                            },
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(value: 'date', child: Text('跳转日期')),
+                              PopupMenuItem(
+                                value: 'about',
+                                child: Text('开发说明'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _pill(
+                            '未来几天',
+                            _summary,
+                            icon: Icons.expand_more,
+                            color: water,
+                          ),
+                          _pill(
+                            '尚未安排  ${undated.length}',
+                            () => setState(() => _undated = !_undated),
+                            selected: _undated,
+                            color: mist,
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton.icon(
-                    onPressed: _goNow,
-                    style: TextButton.styleFrom(
-                      foregroundColor: muted,
-                      backgroundColor: wash,
-                      minimumSize: const Size(48, 52),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_undated) ...[
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 16),
+                            child: Text('尚未安排'),
+                          ),
+                          if (undated.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 32),
+                              child: Text(
+                                '还没有未安排日期的事项',
+                                style: TextStyle(color: muted),
+                              ),
+                            ),
+                          for (final event in undated) _card(event, now),
+                        ] else
+                          for (final date in dates) _day(date, now),
+                      ],
                     ),
-                    icon: const Icon(Icons.my_location_outlined, size: 20),
-                    label: const Text('回到现在', style: TextStyle(fontSize: 12)),
                   ),
-                  const SizedBox(width: 16),
-                  FloatingActionButton(
-                    tooltip: '新增事件',
-                    onPressed: () => _edit(),
-                    child: const Icon(Icons.add, size: 26),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton.icon(
+                      onPressed: _goNow,
+                      style: TextButton.styleFrom(
+                        foregroundColor: muted,
+                        backgroundColor: wash,
+                        minimumSize: const Size(48, 52),
+                      ),
+                      icon: const Icon(Icons.my_location_outlined, size: 20),
+                      label: const Text('回到现在', style: TextStyle(fontSize: 12)),
+                    ),
+                    const SizedBox(width: 16),
+                    FloatingActionButton(
+                      tooltip: '新增事件',
+                      onPressed: () => _edit(),
+                      child: const Icon(Icons.add, size: 26),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -356,7 +364,7 @@ class _TimelinePageState extends State<TimelinePage> {
   }) => TextButton(
     onPressed: onTap,
     style: TextButton.styleFrom(
-      backgroundColor: selected ? butter : color,
+      backgroundColor: selected ? light : color,
       foregroundColor: ink,
       minimumSize: const Size(48, 48),
       padding: const EdgeInsets.symmetric(horizontal: 13),
@@ -426,7 +434,7 @@ class _TimelinePageState extends State<TimelinePage> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: isToday ? water : lavender,
+                  color: isToday ? water : mist,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
@@ -444,7 +452,7 @@ class _TimelinePageState extends State<TimelinePage> {
         ...rows,
         if (items.isEmpty)
           ColorPanel(
-            color: isToday ? water : lavender,
+            color: isToday ? water : mist,
             padding: const EdgeInsets.all(20),
             child: Row(
               children: [
@@ -494,7 +502,7 @@ class _TimelinePageState extends State<TimelinePage> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: butter,
+            color: light,
             borderRadius: BorderRadius.circular(16),
           ),
           child: Text(
@@ -539,7 +547,7 @@ class _TimelinePageState extends State<TimelinePage> {
               padding: const EdgeInsets.only(left: 16),
               child: Material(
                 color: !timed
-                    ? lavender
+                    ? mist
                     : ended
                     ? wash
                     : water,

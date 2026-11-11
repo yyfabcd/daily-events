@@ -9,6 +9,7 @@ import 'package:daily_events/ui/editor.dart';
 import 'package:daily_events/ui/theme.dart';
 import 'package:daily_events/ui/timeline.dart';
 import 'package:daily_events/ui/time_picker.dart';
+import 'package:daily_events/ui/background.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -122,6 +123,15 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        for (final scene in MonetScene.values) {
+          await precacheImage(
+            MonetBackdrop.imageFor(scene),
+            key.currentContext!,
+          );
+        }
+      });
       await tester.pumpAndSettle();
       if (page.key == 'timeline') {
         tester

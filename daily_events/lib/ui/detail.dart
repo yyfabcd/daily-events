@@ -6,6 +6,7 @@ import '../domain/event.dart';
 import 'format.dart';
 import 'theme.dart';
 import 'editor.dart';
+import 'background.dart';
 
 class EventDetail extends StatefulWidget {
   const EventDetail({
@@ -66,116 +67,122 @@ class _EventDetailState extends State<EventDetail> {
   @override
   Widget build(BuildContext context) {
     final event = _event;
-    return Scaffold(
-      appBar: AppBar(
-        actions: [
-          TextButton(onPressed: _edit, child: const Text('编辑')),
-          const SizedBox(width: 12),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-        children: [
-          ColorPanel(
-            color: sage,
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  event.statusAt(DateTime.now()).label,
-                  style: const TextStyle(color: accent, fontSize: 14),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  event.title,
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          ColorPanel(
-            color: water,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.only(top: 2),
-                  child: Icon(
-                    Icons.calendar_month_outlined,
-                    size: 20,
-                    color: muted,
+    return MonetBackdrop(
+      scene: MonetScene.mist,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          actions: [
+            TextButton(onPressed: _edit, child: const Text('编辑')),
+            const SizedBox(width: 12),
+          ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          children: [
+            ColorPanel(
+              color: sage,
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    event.statusAt(DateTime.now()).label,
+                    style: const TextStyle(color: accent, fontSize: 14),
                   ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(event.date == null ? '尚未安排' : dayLabel(event.date!)),
-                      const SizedBox(height: 6),
-                      Text(
-                        eventTime(event),
-                        style: const TextStyle(color: muted),
-                      ),
-                    ],
+                  const SizedBox(height: 12),
+                  Text(
+                    event.title,
+                    style: Theme.of(context).textTheme.headlineMedium,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          if (event.location.isNotEmpty) ...[
             const SizedBox(height: 16),
             ColorPanel(
-              color: peach,
+              color: water,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.location_on_outlined,
-                    size: 20,
-                    color: muted,
+                  const Padding(
+                    padding: EdgeInsets.only(top: 2),
+                    child: Icon(
+                      Icons.calendar_month_outlined,
+                      size: 20,
+                      color: muted,
+                    ),
                   ),
                   const SizedBox(width: 14),
-                  Expanded(child: SelectableText(event.location)),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          event.date == null ? '尚未安排' : dayLabel(event.date!),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          eventTime(event),
+                          style: const TextStyle(color: muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (event.location.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              ColorPanel(
+                color: reed,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.location_on_outlined,
+                      size: 20,
+                      color: muted,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(child: SelectableText(event.location)),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            ColorPanel(
+              color: mist,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '备注',
+                    key: _notesKey,
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
+                  const SizedBox(height: 16),
+                  SelectableText(
+                    event.notes.isEmpty ? '暂无备注' : event.notes,
+                    style: const TextStyle(fontSize: 14, height: 1.85),
+                  ),
+                  const SizedBox(height: 20),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: () => _edit(notes: true),
+                      icon: const Icon(Icons.edit_note_outlined, size: 22),
+                      label: const Text('编辑备注'),
+                    ),
+                  ),
                 ],
               ),
             ),
           ],
-          const SizedBox(height: 16),
-          ColorPanel(
-            color: lavender,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '备注',
-                  key: _notesKey,
-                  style: const TextStyle(color: muted, fontSize: 12),
-                ),
-                const SizedBox(height: 16),
-                SelectableText(
-                  event.notes.isEmpty ? '暂无备注' : event.notes,
-                  style: const TextStyle(fontSize: 14, height: 1.85),
-                ),
-                const SizedBox(height: 20),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size(48, 48),
-                    ),
-                    onPressed: () => _edit(notes: true),
-                    icon: const Icon(Icons.edit_note_outlined, size: 22),
-                    label: const Text('编辑备注'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
