@@ -1,11 +1,65 @@
 import 'package:flutter/material.dart';
 
-const ink = Color(0xff26312c);
-const muted = Color(0xff6d7972);
-const accent = Color(0xff3c6653);
-const paper = Color(0xfff8faf8);
-const line = Color(0xffdce3dd);
-const wash = Color(0xffedf1ec);
+// Water, water lilies and late-afternoon light: flat Monet-inspired fields.
+const ink = Color(0xff293e42);
+const muted = Color(0xff506465);
+const accent = Color(0xff355e60);
+const paper = Color(0xfff4f2eb);
+const line = Color(0xffced8d1);
+const wash = Color(0xffe7ece1);
+const sage = Color(0xffdae5d5);
+const water = Color(0xffdce8ef);
+const lavender = Color(0xffe4dff0);
+const peach = Color(0xfff0ddd0);
+const butter = Color(0xffeee7cf);
+
+class ColorPanel extends StatelessWidget {
+  const ColorPanel({
+    super.key,
+    required this.color,
+    required this.child,
+    this.padding = const EdgeInsets.all(20),
+  });
+  final Color color;
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(24),
+    ),
+    child: Padding(padding: padding, child: child),
+  );
+}
+
+// Opaque slide: no fading text layers or snapshot cross-dissolve.
+class DailyPageRoute<T> extends MaterialPageRoute<T> {
+  DailyPageRoute({required super.builder});
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 200);
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 170);
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return SlideTransition(
+      position: Tween(begin: const Offset(.06, 0), end: Offset.zero).animate(
+        CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        ),
+      ),
+      child: Material(color: paper, child: child),
+    );
+  }
+}
 
 ThemeData dailyTheme() => ThemeData(
   useMaterial3: true,
@@ -72,6 +126,7 @@ ThemeData dailyTheme() => ThemeData(
     border: InputBorder.none,
     enabledBorder: InputBorder.none,
     focusedBorder: InputBorder.none,
+    hintFadeDuration: Duration.zero,
     contentPadding: EdgeInsets.symmetric(vertical: 12),
     hintStyle: TextStyle(color: muted),
   ),

@@ -8,6 +8,7 @@ import 'package:daily_events/ui/detail.dart';
 import 'package:daily_events/ui/editor.dart';
 import 'package:daily_events/ui/theme.dart';
 import 'package:daily_events/ui/timeline.dart';
+import 'package:daily_events/ui/time_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -82,6 +83,14 @@ void main() {
         event: Event(id: 'print', title: '打印简历', date: today),
       ),
       'detail': EventDetail(event: company),
+      'time-picker': Scaffold(
+        body: Center(
+          child: TimeWheelPicker(
+            initial: DateTime(today.year, today.month, today.day, 14, 30),
+            title: '开始时间',
+          ),
+        ),
+      ),
     };
     for (final page in pages.entries) {
       final key = GlobalKey();

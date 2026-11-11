@@ -3,17 +3,28 @@ import 'package:flutter/material.dart';
 import '../domain/event.dart';
 import 'format.dart';
 import 'theme.dart';
+import 'time_picker.dart';
 
 class EventEditor extends StatefulWidget {
-  const EventEditor({super.key, this.event, this.initialDate});
+  const EventEditor({
+    super.key,
+    this.event,
+    this.initialDate,
+    this.focusNotes = false,
+  });
   final Event? event;
   final DateTime? initialDate;
+  final bool focusNotes;
   @override
   State<EventEditor> createState() => _EventEditorState();
 }
 
 class _EventEditorState extends State<EventEditor> {
   final _form = GlobalKey<FormState>();
+  final _titleFocus = FocusNode();
+  final _notesFocus = FocusNode();
+  Animation<double>? _entryAnimation;
+  bool _focusPrepared = false;
   late final TextEditingController _title;
   late final TextEditingController _location;
   late final TextEditingController _notes;
@@ -21,6 +32,28 @@ class _EventEditorState extends State<EventEditor> {
   DateTime? _start;
   DateTime? _end;
   bool _showTimes = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_focusPrepared || (!widget.focusNotes && widget.event != null)) return;
+    _focusPrepared = true;
+    _entryAnimation = ModalRoute.of(context)?.animation;
+    if (_entryAnimation == null ||
+        _entryAnimation!.status == AnimationStatus.completed) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _focusAfterEntry(AnimationStatus.completed),
+      );
+    } else {
+      _entryAnimation!.addStatusListener(_focusAfterEntry);
+    }
+  }
+
+  void _focusAfterEntry(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !mounted) return;
+    _entryAnimation?.removeStatusListener(_focusAfterEntry);
+    (widget.focusNotes ? _notesFocus : _titleFocus).requestFocus();
+  }
 
   @override
   void initState() {
@@ -37,6 +70,9 @@ class _EventEditorState extends State<EventEditor> {
 
   @override
   void dispose() {
+    _entryAnimation?.removeStatusListener(_focusAfterEntry);
+    _titleFocus.dispose();
+    _notesFocus.dispose();
     _title.dispose();
     _location.dispose();
     _notes.dispose();
@@ -85,37 +121,23 @@ class _EventEditorState extends State<EventEditor> {
 
   Future<void> _pickTime(bool ending) async {
     if (_date == null || (ending && _start == null)) return;
-    final base = ending ? (_end ?? _start!) : (_start ?? _date!);
-    var selectedDay = _date!;
-    if (ending) {
-      final date = await showDatePicker(
-        context: context,
-        helpText: '结束日期',
-        initialDate: base,
-        firstDate: _date!,
-        lastDate: DateTime(2100, 12, 31),
-      );
-      if (date == null || !mounted) return;
-      selectedDay = date;
-    }
-    if (!mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(base),
-      helpText: ending ? '结束时间' : '开始时间',
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
+    final base = ending
+        ? (_end ?? _start!.add(const Duration(hours: 1)))
+        : (_start ??
+              DateTime(
+                _date!.year,
+                _date!.month,
+                _date!.day,
+                DateTime.now().hour,
+              ));
+    final value = await showTimeWheelPicker(
+      context,
+      initial: base,
+      title: ending ? '结束时间' : '开始时间',
+      allowDateChange: ending,
+      firstDate: _date,
     );
-    if (time == null || !mounted) return;
-    final value = DateTime(
-      selectedDay.year,
-      selectedDay.month,
-      selectedDay.day,
-      time.hour,
-      time.minute,
-    );
+    if (value == null || !mounted) return;
     if (ending && !value.isAfter(_start!)) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('结束时间需要晚于开始时间')));
@@ -164,111 +186,160 @@ class _EventEditorState extends State<EventEditor> {
     body: Form(
       key: _form,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
-          const Text('事件名称', style: TextStyle(color: muted, fontSize: 12)),
-          TextFormField(
-            controller: _title,
-            autofocus: widget.event == null,
-            maxLines: 3,
-            minLines: 1,
-            style: const TextStyle(fontSize: 24, height: 1.5),
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              hintText: '想记下什么？',
-              contentPadding: EdgeInsets.only(top: 12, bottom: 24),
-            ),
-            validator: (value) =>
-                value == null || value.trim().isEmpty ? '请输入事件名称' : null,
-          ),
-          const Divider(),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _setting(
-                  Icons.calendar_month_outlined,
-                  '日期',
-                  _date == null ? '尚未安排' : dateLabel(_date!),
-                  _pickDate,
+          ColorPanel(
+            color: sage,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '事件名称',
+                  style: TextStyle(color: muted, fontSize: 12),
                 ),
-              ),
-              if (_date != null)
-                IconButton(
-                  tooltip: '清除日期',
-                  icon: const Icon(Icons.close, size: 17, color: muted),
-                  onPressed: () => setState(() {
-                    _date = null;
-                    _start = null;
-                    _end = null;
-                    _showTimes = false;
-                  }),
+                TextFormField(
+                  controller: _title,
+                  focusNode: _titleFocus,
+                  maxLines: 3,
+                  minLines: 1,
+                  style: const TextStyle(
+                    fontSize: 26,
+                    height: 1.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    hintText: '想记下什么？',
+                    contentPadding: EdgeInsets.only(top: 12, bottom: 4),
+                  ),
+                  validator: (value) =>
+                      value == null || value.trim().isEmpty ? '请输入事件名称' : null,
                 ),
-            ],
-          ),
-          _setting(
-            Icons.schedule_outlined,
-            '时间',
-            _start == null ? '未定时间' : timeLabel(_start!),
-            _date == null
-                ? null
-                : () => setState(() => _showTimes = !_showTimes),
-            expand: true,
-          ),
-          if (_showTimes)
-            Padding(
-              padding: const EdgeInsets.only(left: 34),
-              child: Column(
-                children: [
-                  _timeRow(
-                    '开始',
-                    _start == null ? '选择时间' : timeLabel(_start!),
-                    () => _pickTime(false),
-                    _start == null
-                        ? null
-                        : () => setState(() {
-                            _start = null;
-                            _end = null;
-                          }),
-                  ),
-                  _timeRow(
-                    '结束',
-                    _end == null
-                        ? '未定时间'
-                        : '${dateLabel(_end!)} ${timeLabel(_end!)}',
-                    _start == null ? null : () => _pickTime(true),
-                    _end == null ? null : () => setState(() => _end = null),
-                  ),
-                ],
-              ),
+              ],
             ),
-          if (_date == null)
-            const Padding(
-              padding: EdgeInsets.only(left: 34, bottom: 12),
-              child: Text(
-                '先选择日期，即可设置时间',
-                style: TextStyle(color: muted, fontSize: 12),
-              ),
-            ),
-          const SizedBox(height: 14),
-          const Divider(),
-          const SizedBox(height: 24),
-          const Text('地点  选填', style: TextStyle(color: muted, fontSize: 12)),
-          TextFormField(
-            controller: _location,
-            decoration: const InputDecoration(hintText: '添加地点'),
-            style: const TextStyle(fontSize: 16),
-            maxLines: null,
           ),
-          const SizedBox(height: 24),
-          const Text('备注  选填', style: TextStyle(color: muted, fontSize: 12)),
-          TextFormField(
-            controller: _notes,
-            decoration: const InputDecoration(hintText: '细节、链接，或者想留给自己的话……'),
-            style: const TextStyle(fontSize: 16, height: 1.7),
-            minLines: 6,
-            maxLines: null,
-            keyboardType: TextInputType.multiline,
+          const SizedBox(height: 16),
+          ColorPanel(
+            color: water,
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: _setting(
+                        Icons.calendar_month_outlined,
+                        '日期',
+                        _date == null ? '尚未安排' : dateLabel(_date!),
+                        _pickDate,
+                      ),
+                    ),
+                    if (_date != null)
+                      IconButton(
+                        tooltip: '清除日期',
+                        icon: const Icon(Icons.close, size: 17, color: muted),
+                        onPressed: () => setState(() {
+                          _date = null;
+                          _start = null;
+                          _end = null;
+                          _showTimes = false;
+                        }),
+                      ),
+                  ],
+                ),
+                _setting(
+                  Icons.schedule_outlined,
+                  '时间',
+                  _start == null ? '未定时间' : timeLabel(_start!),
+                  _date == null
+                      ? null
+                      : () => setState(() => _showTimes = !_showTimes),
+                  expand: true,
+                ),
+                if (_showTimes)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 34),
+                    child: Column(
+                      children: [
+                        _timeRow(
+                          '开始',
+                          _start == null ? '选择时间' : timeLabel(_start!),
+                          () => _pickTime(false),
+                          _start == null
+                              ? null
+                              : () => setState(() {
+                                  _start = null;
+                                  _end = null;
+                                }),
+                        ),
+                        _timeRow(
+                          '结束',
+                          _end == null
+                              ? '未定时间'
+                              : '${dateLabel(_end!)} ${timeLabel(_end!)}',
+                          _start == null ? null : () => _pickTime(true),
+                          _end == null
+                              ? null
+                              : () => setState(() => _end = null),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (_date == null)
+                  const Padding(
+                    padding: EdgeInsets.only(left: 34, bottom: 12),
+                    child: Text(
+                      '先选择日期，即可设置时间',
+                      style: TextStyle(color: muted, fontSize: 12),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          ColorPanel(
+            color: peach,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '地点  选填',
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
+                TextFormField(
+                  controller: _location,
+                  decoration: const InputDecoration(hintText: '添加地点'),
+                  style: const TextStyle(fontSize: 16),
+                  maxLines: null,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          ColorPanel(
+            color: lavender,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '备注  选填',
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
+                TextFormField(
+                  controller: _notes,
+                  focusNode: _notesFocus,
+                  decoration: const InputDecoration(
+                    hintText: '细节、链接，或想留给自己的话……',
+                    hintMaxLines: 3,
+                    hintFadeDuration: Duration.zero,
+                  ),
+                  style: const TextStyle(fontSize: 16, height: 1.7),
+                  minLines: 5,
+                  maxLines: null,
+                  keyboardType: TextInputType.multiline,
+                ),
+              ],
+            ),
           ),
         ],
       ),

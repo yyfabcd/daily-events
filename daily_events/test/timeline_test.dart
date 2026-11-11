@@ -5,6 +5,47 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('直接编辑备注，保存后详情与首页共享同一记录', (tester) async {
+    final event = Event(
+      id: 'notes-flow',
+      title: '说明会',
+      date: DateTime.now(),
+      notes: '原备注',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: dailyTheme(),
+        home: TimelinePage(initialEvents: [event]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('说明会'));
+    await tester.tap(find.text('说明会'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑备注'));
+    await tester.pumpAndSettle();
+    final notes = find.byType(TextFormField).last;
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(of: notes, matching: find.byType(TextField)),
+          )
+          .focusNode!
+          .hasFocus,
+      isTrue,
+    );
+    await tester.enterText(notes, '新备注\n第二行');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('新备注\n第二行'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('说明会'));
+    await tester.tap(find.text('说明会'));
+    await tester.pumpAndSettle();
+    expect(find.text('新备注\n第二行'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('尚未安排入口和备注搜索可打开同一事件', (tester) async {
     final event = Event(id: 'undated', title: '整理资料', notes: '入口链接');
     await tester.pumpWidget(

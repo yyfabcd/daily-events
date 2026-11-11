@@ -1,7 +1,7 @@
 name: daily_events
 description: "本地优先的个人时间事件工具。"
 publish_to: 'none'
-version: 0.1.1+2
+version: 0.1.2+3
 
 environment:
   sdk: ^3.13.7

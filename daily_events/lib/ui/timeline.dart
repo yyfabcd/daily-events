@@ -31,7 +31,9 @@ class _TimelinePageState extends State<TimelinePage> {
     super.initState();
     _events = [...widget.initialEvents];
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() {});
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        setState(() {});
+      }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollTo(_nowKey));
   }
@@ -55,11 +57,15 @@ class _TimelinePageState extends State<TimelinePage> {
 
   Future<void> _edit({Event? event, DateTime? date}) async {
     final result = await Navigator.of(context).push<Event>(
-      MaterialPageRoute(
+      DailyPageRoute(
         builder: (_) => EventEditor(event: event, initialDate: date),
       ),
     );
     if (!mounted || result == null) return;
+    _store(result);
+  }
+
+  void _store(Event result, {bool locate = true}) {
     setState(() {
       final index = _events.indexWhere((item) => item.id == result.id);
       if (index < 0) {
@@ -70,21 +76,26 @@ class _TimelinePageState extends State<TimelinePage> {
       _undated = result.date == null;
       _highlight = result.id;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final key = _eventKeys[result.id];
-      if (key != null) _scrollTo(key);
-    });
+    if (locate) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final key = _eventKeys[result.id];
+        if (key != null) _scrollTo(key);
+      });
+    }
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('已保存 · 当前预览版仅保留本次运行的记录')));
   }
 
   Future<void> _open(Event event, {bool notes = false}) async {
-    final edit = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => EventDetail(event: event, focusNotes: notes),
+    await Navigator.of(context).push<void>(
+      DailyPageRoute(
+        builder: (_) => EventDetail(
+          event: event,
+          focusNotes: notes,
+          onChanged: (result) => _store(result, locate: false),
+        ),
       ),
     );
-    if (edit == true && mounted) await _edit(event: event);
   }
 
   void _goNow() {
@@ -200,78 +211,88 @@ class _TimelinePageState extends State<TimelinePage> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 18, 12, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    dayLabel(today),
-                    style: const TextStyle(color: muted, fontSize: 12),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '日常',
-                          style: Theme.of(context).textTheme.titleLarge,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: ColorPanel(
+                color: sage,
+                padding: const EdgeInsets.fromLTRB(20, 18, 8, 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      dayLabel(today),
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '日常',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: '搜索事件',
-                        onPressed: _search,
-                        icon: const Icon(Icons.search, size: 23),
-                      ),
-                      PopupMenuButton<String>(
-                        tooltip: '更多',
-                        icon: const Icon(Icons.more_horiz),
-                        onSelected: (value) {
-                          if (value == 'date') {
-                            _jump();
-                          } else {
-                            showDialog<void>(
-                              context: context,
-                              builder: (context) => AlertDialog(
-                                title: const Text('开发预览'),
-                                content: const Text(
-                                  '本轮用于核对界面与基础操作。记录暂时只保留在本次运行中，关闭或更新后可能丢失。请勿作为唯一记录来源。',
-                                ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(context),
-                                    child: const Text('知道了'),
+                        IconButton(
+                          tooltip: '搜索事件',
+                          onPressed: _search,
+                          icon: const Icon(Icons.search, size: 23),
+                        ),
+                        PopupMenuButton<String>(
+                          tooltip: '更多',
+                          icon: const Icon(Icons.more_horiz),
+                          onSelected: (value) {
+                            if (value == 'date') {
+                              _jump();
+                            } else {
+                              showDialog<void>(
+                                context: context,
+                                builder: (context) => AlertDialog(
+                                  title: const Text('开发预览'),
+                                  content: const Text(
+                                    '本轮用于核对界面与基础操作。记录暂时只保留在本次运行中，关闭或更新后可能丢失。请勿作为唯一记录来源。',
                                   ),
-                                ],
-                              ),
-                            );
-                          }
-                        },
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'date', child: Text('跳转日期')),
-                          PopupMenuItem(value: 'about', child: Text('开发说明')),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _pill('未来几天', _summary, icon: Icons.expand_more),
-                      _pill(
-                        '尚未安排  ${undated.length}',
-                        () => setState(() => _undated = !_undated),
-                        selected: _undated,
-                      ),
-                    ],
-                  ),
-                ],
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(context),
+                                      child: const Text('知道了'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'date', child: Text('跳转日期')),
+                            PopupMenuItem(value: 'about', child: Text('开发说明')),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _pill(
+                          '未来几天',
+                          _summary,
+                          icon: Icons.expand_more,
+                          color: water,
+                        ),
+                        _pill(
+                          '尚未安排  ${undated.length}',
+                          () => setState(() => _undated = !_undated),
+                          selected: _undated,
+                          color: lavender,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
             Expanded(
               child: SingleChildScrollView(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -305,6 +326,7 @@ class _TimelinePageState extends State<TimelinePage> {
                     onPressed: _goNow,
                     style: TextButton.styleFrom(
                       foregroundColor: muted,
+                      backgroundColor: wash,
                       minimumSize: const Size(48, 52),
                     ),
                     icon: const Icon(Icons.my_location_outlined, size: 20),
@@ -330,10 +352,11 @@ class _TimelinePageState extends State<TimelinePage> {
     VoidCallback onTap, {
     IconData? icon,
     bool selected = false,
+    Color color = wash,
   }) => TextButton(
     onPressed: onTap,
     style: TextButton.styleFrom(
-      backgroundColor: selected ? line : wash,
+      backgroundColor: selected ? butter : color,
       foregroundColor: ink,
       minimumSize: const Size(48, 48),
       padding: const EdgeInsets.symmetric(horizontal: 13),
@@ -397,9 +420,19 @@ class _TimelinePageState extends State<TimelinePage> {
             spacing: 10,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(
-                relativeDay(date, now),
-                style: const TextStyle(fontSize: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: isToday ? water : lavender,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  relativeDay(date, now),
+                  style: const TextStyle(fontSize: 14),
+                ),
               ),
               Text(
                 dayLabel(date, weekday: !isToday),
@@ -409,7 +442,31 @@ class _TimelinePageState extends State<TimelinePage> {
           ),
         ),
         ...rows,
-        if (!hasTimed)
+        if (items.isEmpty)
+          ColorPanel(
+            color: isToday ? water : lavender,
+            padding: const EdgeInsets.all(20),
+            child: Row(
+              children: [
+                const Icon(Icons.event_note_outlined, color: muted, size: 24),
+                const SizedBox(width: 14),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('暂无定时安排', style: TextStyle(fontSize: 14)),
+                      SizedBox(height: 4),
+                      Text(
+                        '有安排时，随手记在这里。',
+                        style: TextStyle(color: muted, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (!hasTimed)
           const Padding(
             padding: EdgeInsets.only(left: 22, top: 8, bottom: 12),
             child: Text('暂无定时安排', style: TextStyle(color: muted, fontSize: 12)),
@@ -422,10 +479,7 @@ class _TimelinePageState extends State<TimelinePage> {
             icon: const Icon(Icons.add, size: 18, color: muted),
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.only(top: 8, bottom: 4),
-          child: Divider(),
-        ),
+        const SizedBox(height: 8),
       ],
     );
   }
@@ -437,9 +491,16 @@ class _TimelinePageState extends State<TimelinePage> {
       children: [
         const Expanded(child: Divider(color: Color(0xff9cae9f))),
         const SizedBox(width: 10),
-        Text(
-          '现在 ${timeLabel(now)}',
-          style: const TextStyle(color: accent, fontSize: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: butter,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Text(
+            '现在 ${timeLabel(now)}',
+            style: const TextStyle(color: accent, fontSize: 12),
+          ),
         ),
         const SizedBox(width: 10),
         const Expanded(child: Divider(color: Color(0xff9cae9f))),
@@ -454,7 +515,7 @@ class _TimelinePageState extends State<TimelinePage> {
       key: continuation
           ? null
           : _eventKeys.putIfAbsent(event.id, GlobalKey.new),
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      padding: const EdgeInsets.only(left: 4, bottom: 12),
       child: DecoratedBox(
         decoration: BoxDecoration(
           border: const Border(left: BorderSide(color: line)),
@@ -464,7 +525,7 @@ class _TimelinePageState extends State<TimelinePage> {
             if (timed)
               Positioned(
                 left: 0,
-                top: 11,
+                top: 24,
                 child: Container(
                   width: 7,
                   height: 7,
@@ -477,13 +538,22 @@ class _TimelinePageState extends State<TimelinePage> {
             Padding(
               padding: const EdgeInsets.only(left: 16),
               child: Material(
-                color: _highlight == event.id ? wash : Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
+                color: !timed
+                    ? lavender
+                    : ended
+                    ? wash
+                    : water,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: _highlight == event.id
+                      ? const BorderSide(color: accent)
+                      : BorderSide.none,
+                ),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(20),
                   onTap: () => _open(event),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 4, 0, 12),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 4, 14),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
