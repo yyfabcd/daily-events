@@ -141,6 +141,8 @@ class _TimelinePageState extends State<TimelinePage> {
       SnackBar(
         content: Text(retry ? '撤销失败，可重试' : '已删除：${deletion.event.title}'),
         duration: const Duration(seconds: 6),
+        // This SDK keeps action snackbars persistent unless explicitly disabled.
+        persist: false,
         action: SnackBarAction(
           label: retry ? '重试' : '撤销',
           onPressed: () => _undoDelete(deletion),

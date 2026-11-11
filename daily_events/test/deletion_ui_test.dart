@@ -38,6 +38,21 @@ void main() {
     date: DateTime.now(),
     notes: '保留备注',
   );
+  testWidgets('撤销提示显示约六秒后自动消失，删除保持生效', (tester) async {
+    final store = MemoryEventStore([event]);
+    await tester.pumpWidget(DailyApp(store: store));
+    await tester.pumpAndSettle();
+    await deleteThroughUi(tester, event.title);
+    expect(find.text('撤销'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text('撤销'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('撤销'), findsNothing);
+    expect(find.text('已删除：${event.title}'), findsNothing);
+    expect(await store.loadEvents(), isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('删除后搜索不可见，底部撤销恢复同一事件，无回收站入口', (tester) async {
     final store = MemoryEventStore([event]);
     await tester.pumpWidget(DailyApp(store: store));
