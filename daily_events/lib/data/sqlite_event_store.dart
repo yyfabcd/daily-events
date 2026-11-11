@@ -116,6 +116,77 @@ class SqliteEventStore implements EventStore {
       });
 
   @override
+  Future<EventDeletion> deleteEvent(String id) => _db.transaction((txn) async {
+    final rows = await txn.query(
+      'events',
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty) throw StateError('Event not found');
+    final drafts = await txn.query(
+      'drafts',
+      where: 'draft_key = ?',
+      whereArgs: [EventDraft.keyFor(id)],
+    );
+    final row = rows.single;
+    final deletion = EventDeletion(
+      event: _eventFromRow(row),
+      draft: drafts.isEmpty ? null : _draftFromRow(drafts.single),
+      createdAt: row['created_at'] as String,
+      updatedAt: row['updated_at'] as String,
+    );
+    await txn.delete('events', where: 'id = ?', whereArgs: [id]);
+    await txn.delete(
+      'drafts',
+      where: 'draft_key = ?',
+      whereArgs: [EventDraft.keyFor(id)],
+    );
+    return deletion;
+  });
+
+  @override
+  Future<bool> undoDelete(EventDeletion deletion) =>
+      _db.transaction((txn) async {
+        final event = deletion.event;
+        if ((await txn.query(
+          'events',
+          columns: ['id'],
+          where: 'id = ?',
+          whereArgs: [event.id],
+        )).isNotEmpty) {
+          return false;
+        }
+        final draft = deletion.draft;
+        if (draft != null &&
+            (await txn.query(
+              'drafts',
+              columns: ['draft_key'],
+              where: 'draft_key = ?',
+              whereArgs: [draft.key],
+            )).isNotEmpty) {
+          return false;
+        }
+        final now = DateTime.now().toUtc().toIso8601String();
+        await txn.insert('events', {
+          'id': event.id,
+          ..._content(
+            event.title,
+            event.date,
+            event.start,
+            event.end,
+            event.location,
+            event.notes,
+            event.cancelled,
+            event.sortOrder,
+          ),
+          'created_at': deletion.createdAt ?? now,
+          'updated_at': deletion.updatedAt ?? now,
+        });
+        if (draft != null) await txn.insert('drafts', _draftValues(draft));
+        return true;
+      });
+
+  @override
   Future<EventDraft?> loadDraft(String key) async {
     final rows = await _db.query(
       'drafts',
@@ -123,37 +194,16 @@ class SqliteEventStore implements EventStore {
       whereArgs: [key],
     );
     if (rows.isEmpty) return null;
-    final row = rows.single;
-    return EventDraft(
-      eventId: row['event_id'] as String?,
-      title: row['title'] as String,
-      date: _date(row['event_date']),
-      start: _date(row['start_time']),
-      end: _date(row['end_time']),
-      location: row['location'] as String,
-      notes: row['notes'] as String,
-      cancelled: row['cancelled'] == 1,
-      sortOrder: row['sort_order'] as int,
-    );
+    return _draftFromRow(rows.single);
   }
 
   @override
   Future<void> saveDraft(EventDraft draft) => _db.transaction((txn) async {
-    await txn.insert('drafts', {
-      'draft_key': draft.key,
-      'event_id': draft.eventId,
-      ..._content(
-        draft.title,
-        draft.date,
-        draft.start,
-        draft.end,
-        draft.location,
-        draft.notes,
-        draft.cancelled,
-        draft.sortOrder,
-      ),
-      'updated_at': DateTime.now().toUtc().toIso8601String(),
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await txn.insert(
+      'drafts',
+      _draftValues(draft),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   });
   @override
   Future<void> removeDraft(String key) async {
@@ -163,6 +213,34 @@ class SqliteEventStore implements EventStore {
   @override
   Future<void> close() => _db.close();
 }
+
+EventDraft _draftFromRow(Map<String, Object?> row) => EventDraft(
+  eventId: row['event_id'] as String?,
+  title: row['title'] as String,
+  date: _date(row['event_date']),
+  start: _date(row['start_time']),
+  end: _date(row['end_time']),
+  location: row['location'] as String,
+  notes: row['notes'] as String,
+  cancelled: row['cancelled'] == 1,
+  sortOrder: row['sort_order'] as int,
+);
+
+Map<String, Object?> _draftValues(EventDraft draft) => {
+  'draft_key': draft.key,
+  'event_id': draft.eventId,
+  ..._content(
+    draft.title,
+    draft.date,
+    draft.start,
+    draft.end,
+    draft.location,
+    draft.notes,
+    draft.cancelled,
+    draft.sortOrder,
+  ),
+  'updated_at': DateTime.now().toUtc().toIso8601String(),
+};
 
 Map<String, Object?> _content(
   String title,

@@ -201,6 +201,91 @@ void main() {
     expect((await preserved.query('events')).single['title'], '保留');
     await preserved.close();
   });
+  test('删除及撤销完整保留事件、创建时间和编辑草稿，互不覆盖', () async {
+    final original = Event(
+      id: 'delete',
+      title: '删除测试',
+      date: day,
+      start: DateTime(2026, 11, 11, 23),
+      end: DateTime(2026, 11, 12, 1),
+      notes: '原备注\n链接',
+      location: '线上',
+      cancelled: true,
+      sortOrder: 42,
+    );
+    await store.saveEvent(original, draftKey: 'new');
+    await store.saveDraft(
+      const EventDraft(eventId: 'delete', title: '编辑草稿', notes: '未提交'),
+    );
+    await store.saveDraft(const EventDraft(title: '无关的新建草稿'));
+    final raw = await factory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    final before = (await raw.query('events')).single;
+    final deletion = await store.deleteEvent(original.id);
+    expect(await store.loadEvents(), isEmpty);
+    expect(await raw.query('events'), isEmpty, reason: '没有持久化回收站或隐藏事件行');
+    expect(await store.loadDraft('event:delete'), isNull);
+    expect((await store.loadDraft('new'))!.title, '无关的新建草稿');
+    await store.close();
+    store = await SqliteEventStore.open(path: path, factory: factory);
+    expect(await store.loadEvents(), isEmpty);
+    expect(await store.undoDelete(deletion), isTrue);
+    expect((await raw.query('events')).single, before);
+    expect((await store.loadDraft('event:delete'))!.notes, '未提交');
+    await store.saveEvent(
+      Event(id: 'delete', title: '后来的新内容'),
+      draftKey: 'event:delete',
+    );
+    expect(await store.undoDelete(deletion), isFalse);
+    expect((await store.loadEvents()).single.title, '后来的新内容');
+    await raw.close();
+  });
+  test('删除过程失败会回滚事件与草稿', () async {
+    await store.saveEvent(
+      Event(id: 'rollback-delete', title: '保留'),
+      draftKey: 'new',
+    );
+    await store.saveDraft(
+      const EventDraft(eventId: 'rollback-delete', title: '保留草稿'),
+    );
+    final raw = await factory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    await raw.execute(
+      "CREATE TRIGGER fail_delete BEFORE DELETE ON drafts BEGIN SELECT RAISE(ABORT, 'injected'); END",
+    );
+    await expectLater(store.deleteEvent('rollback-delete'), throwsA(anything));
+    expect((await store.loadEvents()).single.title, '保留');
+    expect((await store.loadDraft('event:rollback-delete'))!.title, '保留草稿');
+    await raw.execute('DROP TRIGGER fail_delete');
+    await raw.close();
+  });
+  test('撤销过程失败不产生半份数据，保留快照可重试', () async {
+    await store.saveEvent(
+      Event(id: 'retry-undo', title: '可恢复'),
+      draftKey: 'new',
+    );
+    await store.saveDraft(
+      const EventDraft(eventId: 'retry-undo', title: '原草稿'),
+    );
+    final deletion = await store.deleteEvent('retry-undo');
+    final raw = await factory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    await raw.execute(
+      "CREATE TRIGGER fail_undo BEFORE INSERT ON drafts BEGIN SELECT RAISE(ABORT, 'injected'); END",
+    );
+    await expectLater(store.undoDelete(deletion), throwsA(anything));
+    expect(await store.loadEvents(), isEmpty);
+    await raw.execute('DROP TRIGGER fail_undo');
+    expect(await store.undoDelete(deletion), isTrue);
+    expect((await store.loadDraft('event:retry-undo'))!.title, '原草稿');
+    await raw.close();
+  });
   test('损坏文件打开失败，不删除或重建原文件', () async {
     final badPath = p.join(directory.path, 'corrupt.db');
     final bytes = List<int>.generate(128, (index) => index);

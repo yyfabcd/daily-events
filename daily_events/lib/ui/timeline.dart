@@ -116,7 +116,7 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   Future<void> _open(Event event, {bool notes = false}) async {
-    await Navigator.of(context).push<void>(
+    final deletion = await Navigator.of(context).push<EventDeletion>(
       DailyPageRoute(
         builder: (_) => EventDetail(
           event: event,
@@ -126,6 +126,48 @@ class _TimelinePageState extends State<TimelinePage> {
         ),
       ),
     );
+    if (!mounted || deletion == null) return;
+    setState(() {
+      _events.removeWhere((event) => event.id == deletion.event.id);
+      if (_highlight == deletion.event.id) _highlight = null;
+    });
+    _offerUndo(deletion);
+  }
+
+  void _offerUndo(EventDeletion deletion, {bool retry = false}) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(retry ? '撤销失败，可重试' : '已删除：${deletion.event.title}'),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: retry ? '重试' : '撤销',
+          onPressed: () => _undoDelete(deletion),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _undoDelete(EventDeletion deletion) async {
+    try {
+      final restored = await widget.store.undoDelete(deletion);
+      if (!mounted) return;
+      if (!restored) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('无法撤销：记录已发生变化')));
+        return;
+      }
+      setState(() {
+        _events.removeWhere((event) => event.id == deletion.event.id);
+        _events.add(deletion.event);
+        _highlight = deletion.event.id;
+      });
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('已撤销删除')));
+    } catch (_) {
+      if (mounted) _offerUndo(deletion, retry: true);
+    }
   }
 
   void _goNow() {

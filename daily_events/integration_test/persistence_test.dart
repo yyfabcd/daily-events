@@ -16,6 +16,7 @@ void main() {
   testWidgets('native SQLite persistence: $phase', (tester) async {
     expect(['write', 'verify'], contains(phase));
     final root = await getDatabasesPath();
+    expect(root, contains('dev.local.daily_events.storage_test'));
     final path = p.join(root, 'daily_events_persistence_smoke.db');
     Future<void> cleanTestFile() async {
       if (!p.equals(p.dirname(path), root) ||

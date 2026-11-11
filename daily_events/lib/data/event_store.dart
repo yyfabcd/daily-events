@@ -1,9 +1,26 @@
 import '../domain/event.dart';
 import '../domain/draft.dart';
 
+// A short-lived undo snapshot. It is discarded with the deletion snackbar;
+// it is never persisted as a recycle bin or a second event collection.
+class EventDeletion {
+  const EventDeletion({
+    required this.event,
+    this.draft,
+    this.createdAt,
+    this.updatedAt,
+  });
+  final Event event;
+  final EventDraft? draft;
+  final String? createdAt;
+  final String? updatedAt;
+}
+
 abstract interface class EventStore {
   Future<List<Event>> loadEvents();
   Future<void> saveEvent(Event event, {required String draftKey});
+  Future<EventDeletion> deleteEvent(String id);
+  Future<bool> undoDelete(EventDeletion deletion);
   Future<EventDraft?> loadDraft(String key);
   Future<void> saveDraft(EventDraft draft);
   Future<void> removeDraft(String key);
@@ -22,6 +39,27 @@ class MemoryEventStore implements EventStore {
   Future<void> saveEvent(Event event, {required String draftKey}) async {
     _events[event.id] = event;
     _drafts.remove(draftKey);
+  }
+
+  @override
+  Future<EventDeletion> deleteEvent(String id) async {
+    final event = _events.remove(id);
+    if (event == null) throw StateError('Event not found');
+    return EventDeletion(
+      event: event,
+      draft: _drafts.remove(EventDraft.keyFor(id)),
+    );
+  }
+
+  @override
+  Future<bool> undoDelete(EventDeletion deletion) async {
+    if (_events.containsKey(deletion.event.id) ||
+        (deletion.draft != null && _drafts.containsKey(deletion.draft!.key))) {
+      return false;
+    }
+    _events[deletion.event.id] = deletion.event;
+    if (deletion.draft != null) _drafts[deletion.draft!.key] = deletion.draft!;
+    return true;
   }
 
   @override
