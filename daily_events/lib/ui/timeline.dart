@@ -31,6 +31,7 @@ class _TimelinePageState extends State<TimelinePage> {
   late final Timer _clock;
   bool _undated = false;
   DateTime? _extraDay;
+  static const _daysPerPage = 15;
   String? _highlight;
 
   @override
@@ -110,6 +111,7 @@ class _TimelinePageState extends State<TimelinePage> {
         _events[index] = result;
       }
       _undated = result.date == null;
+      if (result.date != null) _extraDay = dayOf(result.date!);
       _highlight = result.id;
     });
     if (locate) {
@@ -181,7 +183,10 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   void _goNow() {
-    setState(() => _undated = false);
+    setState(() {
+      _undated = false;
+      _extraDay = null;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollTo(_nowKey));
   }
 
@@ -193,13 +198,19 @@ class _TimelinePageState extends State<TimelinePage> {
       lastDate: DateTime(2100, 12, 31),
     );
     if (date == null || !mounted) return;
+    _showDay(date);
+  }
+
+  void _showDay(DateTime date) {
+    final target = dayOf(date);
     setState(() {
-      _extraDay = dayOf(date);
+      _extraDay = target;
       _undated = false;
     });
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _scrollTo(_dayKeys[_extraDay]!),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final key = _dayKeys[target];
+      if (key != null) _scrollTo(key);
+    });
   }
 
   Future<void> _search() async {
@@ -288,6 +299,12 @@ class _TimelinePageState extends State<TimelinePage> {
         if (event.end != null && dayOf(event.end!) != dayOf(event.date!))
           dayOf(event.end!),
     }.toList()..sort();
+    final anchor = dates.indexOf(_extraDay ?? today);
+    final lastStart = dates.length > _daysPerPage
+        ? dates.length - _daysPerPage
+        : 0;
+    final first = (anchor - _daysPerPage ~/ 2).clamp(0, lastStart);
+    final end = (first + _daysPerPage).clamp(first, dates.length);
     return MonetBackdrop(
       scene: MonetScene.pond,
       child: Scaffold(
@@ -433,8 +450,19 @@ class _TimelinePageState extends State<TimelinePage> {
                               ),
                             ),
                           for (final event in undated) _card(event, now),
-                        ] else
-                          for (final date in dates) _day(date, now),
+                        ] else ...[
+                          if (first > 0)
+                            TextButton(
+                              onPressed: () => _showDay(dates[first - 1]),
+                              child: const Text('查看更早的安排'),
+                            ),
+                          for (var i = first; i < end; i++) _day(dates[i], now),
+                          if (end < dates.length)
+                            TextButton(
+                              onPressed: () => _showDay(dates[end]),
+                              child: const Text('查看后续安排'),
+                            ),
+                        ],
                       ],
                     ),
                   ),
