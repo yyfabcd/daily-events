@@ -10,6 +10,8 @@ import 'format.dart';
 import 'theme.dart';
 import 'background.dart';
 import '../data/event_store.dart';
+import '../data/backup.dart';
+import 'backup_page.dart';
 
 class TimelinePage extends StatefulWidget {
   const TimelinePage({super.key, required this.store});
@@ -315,16 +317,21 @@ class _TimelinePageState extends State<TimelinePage> {
                           PopupMenuButton<String>(
                             tooltip: '更多',
                             icon: const Icon(Icons.more_horiz),
-                            onSelected: (value) {
+                            onSelected: (value) async {
                               if (value == 'date') {
                                 _jump();
+                              } else if (value == 'backup') {
+                                await Navigator.of(context).push<void>(DailyPageRoute(
+                                  builder: (_) => BackupPage(store: widget.store as BackupStore),
+                                ));
+                                if (mounted) await _load();
                               } else {
                                 showDialog<void>(
                                   context: context,
                                   builder: (context) => AlertDialog(
                                     title: const Text('开发预览'),
                                     content: const Text(
-                                      '事件与草稿保存在本机，关闭和重开应用后仍会保留。备份恢复尚未开发；卸载应用或清除应用数据会删除本地记录。',
+                                      '事件与草稿保存在本机。换机或清除数据前，可在「更多 → 备份与恢复」导出文件。',
                                     ),
                                     actions: [
                                       TextButton(
@@ -336,9 +343,11 @@ class _TimelinePageState extends State<TimelinePage> {
                                 );
                               }
                             },
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(value: 'date', child: Text('跳转日期')),
-                              PopupMenuItem(
+                            itemBuilder: (_) => [
+                              const PopupMenuItem(value: 'date', child: Text('跳转日期')),
+                              if (widget.store is BackupStore)
+                                const PopupMenuItem(value: 'backup', child: Text('备份与恢复')),
+                              const PopupMenuItem(
                                 value: 'about',
                                 child: Text('开发说明'),
                               ),

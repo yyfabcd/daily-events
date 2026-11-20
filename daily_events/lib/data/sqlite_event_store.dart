@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import '../domain/event.dart';
 import '../domain/draft.dart';
 import 'event_store.dart';
+import 'backup.dart';
 
 const databaseVersion = 2;
 
@@ -40,9 +41,45 @@ Future<void> migrateDatabase(
   }
 }
 
-class SqliteEventStore implements EventStore {
+class SqliteEventStore implements EventStore, BackupStore {
   SqliteEventStore._(this._db);
   final Database _db;
+
+  @override
+  Future<String> exportBackup() => _db.transaction(
+    (txn) async => EventBackup.encode(
+      await txn.query('events', where: 'deleted_at IS NULL'),
+      await txn.query('drafts'),
+    ),
+  );
+
+  @override
+  Future<(int, int)> restoreBackup(EventBackup backup) =>
+      _db.transaction((txn) async {
+        Future<int> insertMissing(
+          String table,
+          String key,
+          List<BackupRow> rows,
+        ) async {
+          final keys = (await txn.query(
+            table,
+            columns: [key],
+          )).map((row) => row[key]).toSet();
+          var count = 0;
+          for (final row in rows) {
+            if (keys.add(row[key])) {
+              await txn.insert(table, row);
+              count++;
+            }
+          }
+          return count;
+        }
+
+        return (
+          await insertMissing('events', 'id', backup.events),
+          await insertMissing('drafts', 'draft_key', backup.drafts),
+        );
+      });
 
   static Future<SqliteEventStore> openDefault() async =>
       open(path: p.join(await getDatabasesPath(), 'daily_events.db'));
