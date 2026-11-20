@@ -7,6 +7,7 @@ import 'format.dart';
 import 'theme.dart';
 import 'editor.dart';
 import 'background.dart';
+import 'note_text.dart';
 import '../data/event_store.dart';
 
 class EventDetail extends StatefulWidget {
@@ -206,9 +207,8 @@ class _EventDetailState extends State<EventDetail> {
                       style: const TextStyle(color: muted, fontSize: 12),
                     ),
                     const SizedBox(height: 16),
-                    SelectableText(
+                    NoteText(
                       event.notes.isEmpty ? '暂无备注' : event.notes,
-                      style: const TextStyle(fontSize: 14, height: 1.85),
                     ),
                     const SizedBox(height: 20),
                     Align(
