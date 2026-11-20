@@ -46,6 +46,18 @@ class Event {
   final bool cancelled;
   final int sortOrder;
 
+  Event withOrder(int order) => Event(
+    id: id,
+    title: title,
+    date: date,
+    start: start,
+    end: end,
+    location: location,
+    notes: notes,
+    cancelled: cancelled,
+    sortOrder: order,
+  );
+
   EventStatus statusAt(DateTime now) {
     if (cancelled) return EventStatus.cancelled;
     if (date == null) return EventStatus.unscheduled;

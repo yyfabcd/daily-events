@@ -12,6 +12,7 @@ import 'background.dart';
 import '../data/event_store.dart';
 import '../data/backup.dart';
 import 'backup_page.dart';
+import 'order_page.dart';
 
 class TimelinePage extends StatefulWidget {
   const TimelinePage({super.key, required this.store});
@@ -321,9 +322,13 @@ class _TimelinePageState extends State<TimelinePage> {
                               if (value == 'date') {
                                 _jump();
                               } else if (value == 'backup') {
-                                await Navigator.of(context).push<void>(DailyPageRoute(
-                                  builder: (_) => BackupPage(store: widget.store as BackupStore),
-                                ));
+                                await Navigator.of(context).push<void>(
+                                  DailyPageRoute(
+                                    builder: (_) => BackupPage(
+                                      store: widget.store as BackupStore,
+                                    ),
+                                  ),
+                                );
                                 if (mounted) await _load();
                               } else {
                                 showDialog<void>(
@@ -344,9 +349,15 @@ class _TimelinePageState extends State<TimelinePage> {
                               }
                             },
                             itemBuilder: (_) => [
-                              const PopupMenuItem(value: 'date', child: Text('跳转日期')),
+                              const PopupMenuItem(
+                                value: 'date',
+                                child: Text('跳转日期'),
+                              ),
                               if (widget.store is BackupStore)
-                                const PopupMenuItem(value: 'backup', child: Text('备份与恢复')),
+                                const PopupMenuItem(
+                                  value: 'backup',
+                                  child: Text('备份与恢复'),
+                                ),
                               const PopupMenuItem(
                                 value: 'about',
                                 child: Text('开发说明'),
@@ -504,6 +515,7 @@ class _TimelinePageState extends State<TimelinePage> {
             return order != 0 ? order : a.id.compareTo(b.id);
           });
     final isToday = date == dayOf(now);
+    final untimed = items.where((item) => item.start == null).toList();
     var marker = false;
     final rows = <Widget>[];
     for (final event in items) {
@@ -548,6 +560,30 @@ class _TimelinePageState extends State<TimelinePage> {
                 dayLabel(date, weekday: !isToday),
                 style: const TextStyle(color: muted, fontSize: 12),
               ),
+              if (untimed.length > 1)
+                IconButton(
+                  tooltip: '调整当天顺序',
+                  icon: const Icon(Icons.reorder, size: 20),
+                  onPressed: () async {
+                    final ordered = await Navigator.of(context)
+                        .push<List<Event>>(
+                          DailyPageRoute(
+                            builder: (_) => OrderPage(
+                              events: untimed,
+                              store: widget.store,
+                              day: date,
+                            ),
+                          ),
+                        );
+                    if (!mounted || ordered == null) return;
+                    final byId = {for (final e in ordered) e.id: e};
+                    setState(() {
+                      for (var i = 0; i < _events.length; i++) {
+                        _events[i] = byId[_events[i].id] ?? _events[i];
+                      }
+                    });
+                  },
+                ),
             ],
           ),
         ),

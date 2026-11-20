@@ -46,6 +46,40 @@ class SqliteEventStore implements EventStore, BackupStore {
   final Database _db;
 
   @override
+  Future<void> reorderDay(DateTime day, List<String> ids) =>
+      _db.transaction((txn) async {
+        final rows = await txn.query(
+          'events',
+          columns: ['id'],
+          where: 'event_date = ? AND start_time IS NULL AND deleted_at IS NULL',
+          whereArgs: [day.toIso8601String().split('T').first],
+        );
+        final current = rows.map((r) => r['id']).toSet();
+        if (current.length != ids.length ||
+            !current.containsAll(ids) ||
+            ids.toSet().length != ids.length) {
+          throw StateError('事件已变化');
+        }
+        final now = DateTime.now().toUtc().toIso8601String();
+        final batch = txn.batch();
+        for (var i = 0; i < ids.length; i++) {
+          batch.update(
+            'events',
+            {'sort_order': i, 'updated_at': now},
+            where: 'id = ?',
+            whereArgs: [ids[i]],
+          );
+          batch.update(
+            'drafts',
+            {'sort_order': i},
+            where: 'event_id = ?',
+            whereArgs: [ids[i]],
+          );
+        }
+        await batch.commit(noResult: true);
+      });
+
+  @override
   Future<String> exportBackup() => _db.transaction(
     (txn) async => EventBackup.encode(
       await txn.query('events', where: 'deleted_at IS NULL'),

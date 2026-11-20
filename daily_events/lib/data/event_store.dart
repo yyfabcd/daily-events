@@ -18,6 +18,7 @@ class EventDeletion {
 
 abstract interface class EventStore {
   Future<List<Event>> loadEvents();
+  Future<void> reorderDay(DateTime day, List<String> ids);
   Future<void> saveEvent(Event event, {required String draftKey});
   Future<EventDeletion> deleteEvent(String id);
   Future<bool> undoDelete(EventDeletion deletion);
@@ -35,6 +36,22 @@ class MemoryEventStore implements EventStore {
   final Map<String, EventDraft> _drafts = {};
   @override
   Future<List<Event>> loadEvents() async => _events.values.toList();
+  @override
+  Future<void> reorderDay(DateTime day, List<String> ids) async {
+    final current = _events.values
+        .where((e) => e.date == day && e.start == null)
+        .map((e) => e.id)
+        .toSet();
+    if (current.length != ids.length ||
+        !current.containsAll(ids) ||
+        ids.toSet().length != ids.length) {
+      throw StateError('事件已变化');
+    }
+    for (var i = 0; i < ids.length; i++) {
+      _events[ids[i]] = _events[ids[i]]!.withOrder(i);
+    }
+  }
+
   @override
   Future<void> saveEvent(Event event, {required String draftKey}) async {
     _events[event.id] = event;
