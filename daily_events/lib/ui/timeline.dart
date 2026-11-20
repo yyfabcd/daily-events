@@ -89,8 +89,12 @@ class _TimelinePageState extends State<TimelinePage> {
   Future<void> _edit({Event? event, DateTime? date}) async {
     final result = await Navigator.of(context).push<Event>(
       DailyPageRoute(
-        builder: (_) =>
-            EventEditor(store: widget.store, event: event, initialDate: date),
+        builder: (_) => EventEditor(
+          store: widget.store,
+          event: event,
+          initialDate: date,
+          events: _events,
+        ),
       ),
     );
     if (!mounted || result == null) return;
@@ -122,6 +126,7 @@ class _TimelinePageState extends State<TimelinePage> {
     final deletion = await Navigator.of(context).push<EventDeletion>(
       DailyPageRoute(
         builder: (_) => EventDetail(
+          events: _events,
           event: event,
           store: widget.store,
           focusNotes: notes,

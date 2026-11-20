@@ -17,11 +17,13 @@ class EventEditor extends StatefulWidget {
     this.event,
     this.initialDate,
     this.focusNotes = false,
+    this.events = const [],
   });
   final Event? event;
   final EventStore store;
   final DateTime? initialDate;
   final bool focusNotes;
+  final List<Event> events;
   @override
   State<EventEditor> createState() => _EventEditorState();
 }
@@ -39,6 +41,7 @@ class _EventEditorState extends State<EventEditor> with WidgetsBindingObserver {
   DateTime? _start;
   DateTime? _end;
   bool _showTimes = false;
+  bool _cancelled = false;
   bool _loadingDraft = true;
   bool _draftLoadFailed = false;
   bool _restored = false;
@@ -64,7 +67,7 @@ class _EventEditorState extends State<EventEditor> with WidgetsBindingObserver {
     end: _end,
     location: _location.text,
     notes: _notes.text,
-    cancelled: widget.event?.cancelled ?? false,
+    cancelled: _cancelled,
     sortOrder: widget.event?.sortOrder ?? 0,
   );
 
@@ -83,6 +86,7 @@ class _EventEditorState extends State<EventEditor> with WidgetsBindingObserver {
         _notes.text = draft.notes;
         _date = draft.date;
         _start = draft.start;
+        _cancelled = draft.cancelled;
         _end = draft.end;
         _showTimes = draft.start != null;
       }
@@ -204,6 +208,7 @@ class _EventEditorState extends State<EventEditor> with WidgetsBindingObserver {
       _notes.text = _baseline.notes;
       _date = _baseline.date;
       _start = _baseline.start;
+      _cancelled = _baseline.cancelled;
       _end = _baseline.end;
       _lastObserved = _baseline.signature;
       _dirty = false;
@@ -263,6 +268,7 @@ class _EventEditorState extends State<EventEditor> with WidgetsBindingObserver {
         ? dayOf(widget.initialDate ?? DateTime.now())
         : widget.event!.date;
     _start = widget.event?.start;
+    _cancelled = widget.event?.cancelled ?? false;
     _end = widget.event?.end;
     _eventId =
         widget.event?.id ?? DateTime.now().microsecondsSinceEpoch.toString();
@@ -570,6 +576,34 @@ class _EventEditorState extends State<EventEditor> with WidgetsBindingObserver {
                                           }),
                                   ),
                                 ],
+                              ),
+                            ),
+                          if (!_cancelled && _start != null)
+                            for (final other
+                                in widget.events
+                                    .where(
+                                      (event) =>
+                                          event.id != _eventId &&
+                                          event.overlaps(_start!, _end),
+                                    )
+                                    .take(1))
+                              Text(
+                                '与「${other.title}」时间重叠，仍可保存',
+                                style: const TextStyle(color: accent),
+                              ),
+                          if (widget.event != null)
+                            Material(
+                              type: MaterialType.transparency,
+                              child: SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('取消此安排'),
+                                value: _cancelled,
+                                onChanged: _saving
+                                    ? null
+                                    : (value) => setState(() {
+                                        _cancelled = value;
+                                        _changed();
+                                      }),
                               ),
                             ),
                           if (_date == null)

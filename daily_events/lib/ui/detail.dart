@@ -16,11 +16,13 @@ class EventDetail extends StatefulWidget {
     required this.event,
     required this.store,
     this.focusNotes = false,
+    this.events = const [],
     this.onChanged,
   });
   final Event event;
   final EventStore store;
   final bool focusNotes;
+  final List<Event> events;
   final ValueChanged<Event>? onChanged;
   @override
   State<EventDetail> createState() => _EventDetailState();
@@ -62,8 +64,12 @@ class _EventDetailState extends State<EventDetail> {
     if (_deleting) return;
     final result = await Navigator.of(context).push<Event>(
       DailyPageRoute(
-        builder: (_) =>
-            EventEditor(store: widget.store, event: _event, focusNotes: notes),
+        builder: (_) => EventEditor(
+          store: widget.store,
+          event: _event,
+          focusNotes: notes,
+          events: widget.events,
+        ),
       ),
     );
     if (result == null || !mounted) return;
@@ -207,9 +213,7 @@ class _EventDetailState extends State<EventDetail> {
                       style: const TextStyle(color: muted, fontSize: 12),
                     ),
                     const SizedBox(height: 16),
-                    NoteText(
-                      event.notes.isEmpty ? '暂无备注' : event.notes,
-                    ),
+                    NoteText(event.notes.isEmpty ? '暂无备注' : event.notes),
                     const SizedBox(height: 20),
                     Align(
                       alignment: Alignment.centerLeft,

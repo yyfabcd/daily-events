@@ -73,4 +73,13 @@ class Event {
         ? EventStatus.today
         : EventStatus.upcoming;
   }
+
+  // An event with no end occupies only its known start for conflict hints.
+  bool overlaps(DateTime from, DateTime? until) {
+    final otherStart = start;
+    if (cancelled || otherStart == null) return false;
+    if (otherStart == from) return true;
+    if (otherStart.isBefore(from)) return end?.isAfter(from) ?? false;
+    return until?.isAfter(otherStart) ?? false;
+  }
 }
