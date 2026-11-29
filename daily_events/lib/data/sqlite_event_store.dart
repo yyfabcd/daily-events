@@ -51,7 +51,7 @@ class SqliteEventStore implements EventStore, BackupStore {
         final rows = await txn.query(
           'events',
           columns: ['id'],
-          where: 'event_date = ? AND start_time IS NULL AND deleted_at IS NULL',
+          where: 'event_date = ? AND deleted_at IS NULL',
           whereArgs: [day.toIso8601String().split('T').first],
         );
         final current = rows.map((r) => r['id']).toSet();
@@ -65,13 +65,13 @@ class SqliteEventStore implements EventStore, BackupStore {
         for (var i = 0; i < ids.length; i++) {
           batch.update(
             'events',
-            {'sort_order': i, 'updated_at': now},
+            {'sort_order': Event.manualRank(i, ids.length), 'updated_at': now},
             where: 'id = ?',
             whereArgs: [ids[i]],
           );
           batch.update(
             'drafts',
-            {'sort_order': i},
+            {'sort_order': Event.manualRank(i, ids.length)},
             where: 'event_id = ?',
             whereArgs: [ids[i]],
           );
@@ -141,7 +141,7 @@ class SqliteEventStore implements EventStore, BackupStore {
   Future<List<Event>> loadEvents() async => (await _db.query(
     'events',
     where: 'deleted_at IS NULL',
-    orderBy: 'event_date ASC,start_time ASC,sort_order ASC,id ASC',
+    orderBy: 'event_date ASC,MIN(sort_order,0) ASC,start_time ASC,sort_order ASC,id ASC',
   )).map(_eventFromRow).toList();
 
   @override

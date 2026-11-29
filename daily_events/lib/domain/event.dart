@@ -46,6 +46,23 @@ class Event {
   final bool cancelled;
   final int sortOrder;
 
+  // Negative ranks are explicit whole-day positions. Existing nonnegative
+  // ranks retain their original role as chronological tie breakers.
+  static int manualRank(int index, int count) => index - count;
+
+  static int compareForDay(Event a, Event b) {
+    if (a.sortOrder < 0 || b.sortOrder < 0) {
+      final rank = a.sortOrder.compareTo(b.sortOrder);
+      if (rank != 0) return rank;
+    }
+    final time = (a.start ?? dayOf(a.date!)).compareTo(
+      b.start ?? dayOf(b.date!),
+    );
+    if (time != 0) return time;
+    final rank = a.sortOrder.compareTo(b.sortOrder);
+    return rank != 0 ? rank : a.id.compareTo(b.id);
+  }
+
   Event withOrder(int order) => Event(
     id: id,
     title: title,

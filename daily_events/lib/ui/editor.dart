@@ -68,7 +68,7 @@ class _EventEditorState extends State<EventEditor> with WidgetsBindingObserver {
     location: _location.text,
     notes: _notes.text,
     cancelled: _cancelled,
-    sortOrder: widget.event?.sortOrder ?? 0,
+    sortOrder: widget.event?.date == _date ? widget.event?.sortOrder ?? 0 : 0,
   );
 
   Future<void> _restoreDraft() async {
@@ -591,21 +591,6 @@ class _EventEditorState extends State<EventEditor> with WidgetsBindingObserver {
                                 '与「${other.title}」时间重叠，仍可保存',
                                 style: const TextStyle(color: accent),
                               ),
-                          if (widget.event != null)
-                            Material(
-                              type: MaterialType.transparency,
-                              child: SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: const Text('取消此安排'),
-                                value: _cancelled,
-                                onChanged: _saving
-                                    ? null
-                                    : (value) => setState(() {
-                                        _cancelled = value;
-                                        _changed();
-                                      }),
-                              ),
-                            ),
                           if (_date == null)
                             const Padding(
                               padding: EdgeInsets.only(left: 34, bottom: 12),

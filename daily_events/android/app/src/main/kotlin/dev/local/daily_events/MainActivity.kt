@@ -1,6 +1,7 @@
 package dev.local.daily_events
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import io.flutter.embedding.android.FlutterActivity
@@ -29,6 +30,27 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 } catch (e: Exception) {
                     result.error("open", "无法打开此网址", null)
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "daily_events/maps")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "open") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val query = (call.arguments as? String)?.trim()
+                if (query.isNullOrEmpty()) {
+                    result.error("invalid", "地点不能为空", null)
+                    return@setMethodCallHandler
+                }
+                try {
+                    val uri = Uri.parse("geo:0,0?q=" + Uri.encode(query))
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    result.success(null)
+                } catch (e: ActivityNotFoundException) {
+                    result.error("no_map", "未找到可用的地图应用", null)
+                } catch (e: Exception) {
+                    result.error("open", "无法打开地图应用", null)
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "daily_events/backup")

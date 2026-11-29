@@ -39,7 +39,7 @@ class MemoryEventStore implements EventStore {
   @override
   Future<void> reorderDay(DateTime day, List<String> ids) async {
     final current = _events.values
-        .where((e) => e.date == day && e.start == null)
+        .where((e) => e.date != null && dayOf(e.date!) == dayOf(day))
         .map((e) => e.id)
         .toSet();
     if (current.length != ids.length ||
@@ -48,7 +48,9 @@ class MemoryEventStore implements EventStore {
       throw StateError('事件已变化');
     }
     for (var i = 0; i < ids.length; i++) {
-      _events[ids[i]] = _events[ids[i]]!.withOrder(i);
+      _events[ids[i]] = _events[ids[i]]!.withOrder(
+        Event.manualRank(i, ids.length),
+      );
     }
   }
 

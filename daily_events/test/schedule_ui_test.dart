@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('跨天重叠可保存，取消与恢复更新占用时长', (tester) async {
+  testWidgets('跨天重叠可保存并计入占用时长，编辑页不显示取消开关', (tester) async {
     final day = dayOf(DateTime.now());
     final start = day.add(const Duration(minutes: 30));
     final end = day.add(const Duration(hours: 2));
@@ -41,14 +41,7 @@ void main() {
     await tap('编辑');
     const hint = '与「夜间安排」时间重叠，仍可保存';
     expect(find.text(hint), findsOneWidget);
-    await tap('取消此安排');
-    expect(find.text(hint), findsNothing);
-    await tap('保存');
-    expect(find.text('已取消'), findsOneWidget);
-    expect(summarizeDay(await store.loadEvents(), day).occupied.inMinutes, 60);
-    await tap('编辑');
-    await tap('取消此安排');
-    expect(find.text(hint), findsOneWidget);
+    expect(find.text('取消此安排'), findsNothing);
     await tap('保存');
     expect(summarizeDay(await store.loadEvents(), day).occupied.inMinutes, 120);
     await tester.pumpWidget(const SizedBox());

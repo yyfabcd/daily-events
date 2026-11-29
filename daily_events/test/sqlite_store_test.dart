@@ -30,6 +30,37 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test('定时和未定时事件混排，重开后保留起止和顺序', () async {
+    final start = day.add(const Duration(hours: 12)),
+        end = start.add(const Duration(hours: 2));
+    final events = [
+      Event(
+        id: 'early',
+        title: '早',
+        date: day,
+        start: day.add(const Duration(hours: 8)),
+      ),
+      Event(id: 'later', title: '晚', date: day, start: start, end: end),
+      Event(id: 'untimed', title: '待定', date: day),
+    ];
+    for (final event in events) {
+      await store.saveEvent(event, draftKey: 'new');
+    }
+    expect((await store.loadEvents()).map((e) => e.id), [
+      'untimed',
+      'early',
+      'later',
+    ]);
+    final ids = ['later', 'untimed', 'early'];
+    await store.reorderDay(day, ids);
+    await store.close();
+    store = await SqliteEventStore.open(path: path, factory: factory);
+    final loaded = await store.loadEvents();
+    expect(loaded.map((e) => e.id), ids);
+    expect(loaded.first.start, start);
+    expect(loaded.first.end, end);
+  });
+
   test('真实文件关闭重开后，所有时间形态、备注、取消与顺序完整保留', () async {
     final events = [
       Event(

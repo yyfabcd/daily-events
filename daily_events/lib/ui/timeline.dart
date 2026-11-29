@@ -12,7 +12,6 @@ import 'background.dart';
 import '../data/event_store.dart';
 import '../data/backup.dart';
 import 'backup_page.dart';
-import 'order_page.dart';
 
 class TimelinePage extends StatefulWidget {
   const TimelinePage({super.key, required this.store});
@@ -137,6 +136,10 @@ class _TimelinePageState extends State<TimelinePage> {
       ),
     );
     if (!mounted || deletion == null) return;
+    _removed(deletion);
+  }
+
+  void _removed(EventDeletion deletion) {
     setState(() {
       _events.removeWhere((event) => event.id == deletion.event.id);
       if (_highlight == deletion.event.id) _highlight = null;
@@ -471,26 +474,34 @@ class _TimelinePageState extends State<TimelinePage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton.icon(
-                      onPressed: _goNow,
-                      style: TextButton.styleFrom(
-                        foregroundColor: muted,
-                        backgroundColor: wash,
-                        minimumSize: const Size(48, 52),
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton.icon(
+                            onPressed: _goNow,
+                            style: TextButton.styleFrom(
+                              foregroundColor: muted,
+                              backgroundColor: wash,
+                              minimumSize: const Size(48, 52),
+                            ),
+                            icon: const Icon(
+                              Icons.my_location_outlined,
+                              size: 20,
+                            ),
+                            label: const Text(
+                              '回到现在',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          FloatingActionButton(
+                            tooltip: '新增事件',
+                            onPressed: _loading || _loadError
+                                ? null
+                                : () => _edit(),
+                            child: const Icon(Icons.add, size: 26),
+                          ),
+                        ],
                       ),
-                      icon: const Icon(Icons.my_location_outlined, size: 20),
-                      label: const Text('回到现在', style: TextStyle(fontSize: 12)),
-                    ),
-                    const SizedBox(width: 16),
-                    FloatingActionButton(
-                      tooltip: '新增事件',
-                      onPressed: _loading || _loadError ? null : () => _edit(),
-                      child: const Icon(Icons.add, size: 26),
-                    ),
-                  ],
-                ),
               ),
             ],
           ),
@@ -539,29 +550,25 @@ class _TimelinePageState extends State<TimelinePage> {
                           event.end!.isAfter(date))),
             )
             .toList()
-          ..sort((a, b) {
-            final compare = (a.start ?? dayOf(a.date!)).compareTo(
-              b.start ?? dayOf(b.date!),
-            );
-            if (compare != 0) return compare;
-            final order = a.sortOrder.compareTo(b.sortOrder);
-            return order != 0 ? order : a.id.compareTo(b.id);
-          });
+          ..sort(Event.compareForDay);
+    final group = items.where((e) => dayOf(e.date!) == date).toList();
     final isToday = date == dayOf(now);
-    final untimed = items.where((item) => item.start == null).toList();
-    var marker = false;
-    final rows = <Widget>[];
-    for (final event in items) {
-      if (isToday &&
-          !marker &&
-          event.start != null &&
-          event.start!.isAfter(now)) {
-        rows.add(_now(now));
-        marker = true;
-      }
-      rows.add(_card(event, now, continuation: dayOf(event.date!) != date));
+    var marker = -1;
+    if (isToday) {
+      marker = group.any((e) => e.sortOrder < 0)
+          ? 0
+          : group.indexWhere((e) => e.start?.isAfter(now) ?? false);
+      if (marker < 0) marker = group.length;
     }
-    if (isToday && !marker) rows.add(_now(now));
+    final rows = <Widget>[
+      for (final e in items.where((e) => dayOf(e.date!) != date))
+        _card(e, now, continuation: true),
+      for (var i = 0; i < group.length; i++) ...[
+        if (marker == i) _now(now),
+        _card(group[i], now),
+      ],
+      if (marker == group.length) _now(now),
+    ];
     final hasTimed = items.any(
       (event) => event.start != null && !event.cancelled,
     );
@@ -593,30 +600,6 @@ class _TimelinePageState extends State<TimelinePage> {
                 dayLabel(date, weekday: !isToday),
                 style: const TextStyle(color: muted, fontSize: 12),
               ),
-              if (untimed.length > 1)
-                IconButton(
-                  tooltip: '调整当天顺序',
-                  icon: const Icon(Icons.reorder, size: 20),
-                  onPressed: () async {
-                    final ordered = await Navigator.of(context)
-                        .push<List<Event>>(
-                          DailyPageRoute(
-                            builder: (_) => OrderPage(
-                              events: untimed,
-                              store: widget.store,
-                              day: date,
-                            ),
-                          ),
-                        );
-                    if (!mounted || ordered == null) return;
-                    final byId = {for (final e in ordered) e.id: e};
-                    setState(() {
-                      for (var i = 0; i < _events.length; i++) {
-                        _events[i] = byId[_events[i].id] ?? _events[i];
-                      }
-                    });
-                  },
-                ),
             ],
           ),
         ),
@@ -687,109 +670,79 @@ class _TimelinePageState extends State<TimelinePage> {
     ),
   );
 
-  Widget _card(Event event, DateTime now, {bool continuation = false}) {
+  Widget _card(
+    Event event,
+    DateTime now, {
+    bool continuation = false,
+  }) {
     final ended = event.statusAt(now) == EventStatus.ended;
     final timed = event.start != null;
+    final card = Material(
+      color: !timed
+          ? mist
+          : ended
+          ? wash
+          : water,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: _highlight == event.id
+            ? const BorderSide(color: accent)
+            : BorderSide.none,
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => _open(event),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 4, 14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      event.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        height: 1.5,
+                        color: event.cancelled ? muted : ink,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      [
+                        if (event.cancelled) '已取消',
+                        if (continuation) '继续中',
+                        eventTime(event),
+                        if (ended && timed) '已结束',
+                        if (event.location.isNotEmpty) event.location,
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: '查看备注',
+                onPressed: () => _open(event, notes: true),
+                icon: const Icon(Icons.note_outlined, color: muted, size: 20),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
     return Padding(
       key: continuation
           ? null
           : _eventKeys.putIfAbsent(event.id, GlobalKey.new),
-      padding: const EdgeInsets.only(left: 4, bottom: 12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: const Border(left: BorderSide(color: line)),
-        ),
-        child: Stack(
-          children: [
-            if (timed)
-              Positioned(
-                left: 0,
-                top: 24,
-                child: Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: ended ? muted : accent,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.only(left: 16),
-              child: Material(
-                color: !timed
-                    ? mist
-                    : ended
-                    ? wash
-                    : water,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: _highlight == event.id
-                      ? const BorderSide(color: accent)
-                      : BorderSide.none,
-                ),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () => _open(event),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 4, 14),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (timed)
-                                Text(
-                                  continuation
-                                      ? '继续中 · ${eventTime(event)}'
-                                      : '${eventTime(event)}${ended ? '  已结束' : ''}',
-                                  style: const TextStyle(
-                                    color: muted,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              if (timed) const SizedBox(height: 5),
-                              Text(
-                                event.title,
-                                style: TextStyle(
-                                  fontSize: timed ? 18 : 16,
-                                  height: 1.5,
-                                  color: event.cancelled ? muted : ink,
-                                ),
-                              ),
-                              if (!timed || event.location.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  timed ? event.location : '未定时间',
-                                  style: const TextStyle(
-                                    color: muted,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: '查看备注',
-                          onPressed: () => _open(event, notes: true),
-                          icon: const Icon(
-                            Icons.note_outlined,
-                            color: muted,
-                            size: 20,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: card,
     );
   }
 }

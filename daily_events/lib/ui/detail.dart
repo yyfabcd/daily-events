@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../domain/event.dart';
 import 'format.dart';
@@ -29,6 +30,7 @@ class EventDetail extends StatefulWidget {
 }
 
 class _EventDetailState extends State<EventDetail> {
+  static const _mapChannel = MethodChannel('daily_events/maps');
   final _notesKey = GlobalKey();
   late final Timer _clock;
   late Event _event;
@@ -93,6 +95,39 @@ class _EventDetailState extends State<EventDetail> {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('删除失败，记录未被移除，请重试')));
     }
+  }
+
+  Future<void> _openMap(String location) async {
+    final query = location.trim();
+    if (query.isEmpty) return;
+    try {
+      await _mapChannel.invokeMethod<void>('open', query);
+    } on PlatformException catch (e) {
+      _offerCopyLocation(query, e.message);
+    } on MissingPluginException {
+      _offerCopyLocation(query, null);
+    }
+  }
+
+  void _offerCopyLocation(String location, String? message) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 4),
+        persist: false,
+        content: Text(
+          message != null && message.isNotEmpty ? message : '未找到可用的地图应用',
+        ),
+        action: SnackBarAction(
+          label: '复制地点',
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: location));
+          },
+        ),
+      ),
+    );
   }
 
   @override
@@ -183,20 +218,38 @@ class _EventDetailState extends State<EventDetail> {
                   ],
                 ),
               ),
-              if (event.location.isNotEmpty) ...[
+              if (event.location.trim().isNotEmpty) ...[
                 const SizedBox(height: 16),
                 ColorPanel(
                   color: reed,
-                  child: Row(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(
-                        Icons.location_on_outlined,
-                        size: 20,
-                        color: muted,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.location_on_outlined,
+                            size: 20,
+                            color: muted,
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(child: SelectableText(event.location)),
+                        ],
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(child: SelectableText(event.location)),
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(48, 48),
+                          ),
+                          onPressed: () => _openMap(event.location),
+                          icon: const Icon(Icons.map_outlined, size: 22),
+                          label: const Text('查看地图'),
+                        ),
+                      ),
                     ],
                   ),
                 ),
