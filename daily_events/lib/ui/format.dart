@@ -2,8 +2,9 @@ import '../domain/event.dart';
 
 String dateLabel(DateTime date) =>
     '${date.year}/${date.month.toString().padLeft(2, '0')}/${date.day.toString().padLeft(2, '0')}';
+String weekdayLabel(DateTime date) => '周${'一二三四五六日'[date.weekday - 1]}';
 String dayLabel(DateTime date, {bool weekday = true}) =>
-    '${date.month} 月 ${date.day} 日${weekday ? ' · 周${'一二三四五六日'[date.weekday - 1]}' : ''}';
+    '${date.month} 月 ${date.day} 日${weekday ? ' · ${weekdayLabel(date)}' : ''}';
 String timeLabel(DateTime date) =>
     '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
 String eventTime(Event event) {

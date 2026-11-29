@@ -452,7 +452,8 @@ class _TimelinePageState extends State<TimelinePage> {
                                 style: TextStyle(color: muted),
                               ),
                             ),
-                          for (final event in undated) _card(event, now),
+                          for (final event in undated)
+                            _card(event, now, showTimeColumn: false),
                         ] else ...[
                           if (first > 0)
                             TextButton(
@@ -572,6 +573,10 @@ class _TimelinePageState extends State<TimelinePage> {
     final hasTimed = items.any(
       (event) => event.start != null && !event.cancelled,
     );
+    final heading = relativeDay(date, now);
+    final subheading = heading == '今天' || heading == '明天' || heading == '昨天'
+        ? dayLabel(date, weekday: !isToday)
+        : weekdayLabel(date);
     return Column(
       key: _dayKeys.putIfAbsent(date, GlobalKey.new),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -592,12 +597,12 @@ class _TimelinePageState extends State<TimelinePage> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  relativeDay(date, now),
+                  heading,
                   style: const TextStyle(fontSize: 14),
                 ),
               ),
               Text(
-                dayLabel(date, weekday: !isToday),
+                subheading,
                 style: const TextStyle(color: muted, fontSize: 12),
               ),
             ],
@@ -648,20 +653,22 @@ class _TimelinePageState extends State<TimelinePage> {
 
   Widget _now(DateTime now) => Padding(
     key: _nowKey,
-    padding: const EdgeInsets.symmetric(vertical: 18),
+    padding: const EdgeInsets.symmetric(vertical: 16),
     child: Row(
       children: [
-        const Expanded(child: Divider(color: Color(0xff9cae9f))),
-        const SizedBox(width: 10),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             color: light,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(14),
           ),
           child: Text(
             '现在 ${timeLabel(now)}',
-            style: const TextStyle(color: accent, fontSize: 12),
+            style: const TextStyle(
+              color: accent,
+              fontSize: 11,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
           ),
         ),
         const SizedBox(width: 10),
@@ -670,13 +677,104 @@ class _TimelinePageState extends State<TimelinePage> {
     ),
   );
 
+  Widget _timeSlot(
+    BuildContext context,
+    Event event,
+    bool continuation,
+    bool ended,
+  ) {
+    const tabular = [FontFeature.tabularFigures()];
+    final minWidth = MediaQuery.textScalerOf(context).scale(44);
+    Widget line() => Container(
+      width: 1.2,
+      height: 9,
+      margin: const EdgeInsets.symmetric(vertical: 2),
+      decoration: BoxDecoration(
+        color: const Color(0xff9cae9f),
+        borderRadius: BorderRadius.circular(1),
+      ),
+    );
+    Widget content;
+    if (continuation) {
+      content = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          const Text('继续', style: TextStyle(fontSize: 10, color: accent)),
+          if (event.end != null) ...[
+            line(),
+            Text(
+              timeLabel(event.end!),
+              maxLines: 1,
+              style: const TextStyle(
+                fontSize: 10,
+                color: muted,
+                fontFeatures: tabular,
+              ),
+            ),
+          ],
+        ],
+      );
+    } else if (event.start == null) {
+      content = const Text('未定', style: TextStyle(fontSize: 10, color: muted));
+    } else {
+      final sameDayEnd =
+          event.end != null && dayOf(event.start!) == dayOf(event.end!);
+      content = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text(
+            timeLabel(event.start!),
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.2,
+              fontWeight: FontWeight.w500,
+              color: (ended || event.cancelled) ? muted : ink,
+              fontFeatures: tabular,
+            ),
+          ),
+          line(),
+          Text(
+            event.end == null
+                ? '起'
+                : sameDayEnd
+                ? timeLabel(event.end!)
+                : '${event.end!.month}/${event.end!.day}',
+            maxLines: 1,
+            style: const TextStyle(
+              fontSize: 10,
+              height: 1.2,
+              color: muted,
+              fontFeatures: tabular,
+            ),
+          ),
+        ],
+      );
+    }
+    return ConstrainedBox(
+      constraints: BoxConstraints(minWidth: minWidth),
+      child: Center(child: content),
+    );
+  }
+
   Widget _card(
     Event event,
     DateTime now, {
     bool continuation = false,
+    bool showTimeColumn = true,
   }) {
     final ended = event.statusAt(now) == EventStatus.ended;
     final timed = event.start != null;
+    final meta = <String>[
+      if (event.cancelled) '已取消',
+      if (continuation) '继续中',
+      if (showTimeColumn && event.start != null && event.end == null) '结束时间未定',
+      if (!showTimeColumn) eventTime(event),
+      if (ended && timed) '已结束',
+      if (event.location.isNotEmpty) event.location,
+    ];
     final card = Material(
       color: !timed
           ? mist
@@ -693,7 +791,7 @@ class _TimelinePageState extends State<TimelinePage> {
         borderRadius: BorderRadius.circular(20),
         onTap: () => _open(event),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 4, 14),
+          padding: const EdgeInsets.fromLTRB(16, 15, 6, 15),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -711,19 +809,15 @@ class _TimelinePageState extends State<TimelinePage> {
                         color: event.cancelled ? muted : ink,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      [
-                        if (event.cancelled) '已取消',
-                        if (continuation) '继续中',
-                        eventTime(event),
-                        if (ended && timed) '已结束',
-                        if (event.location.isNotEmpty) event.location,
-                      ].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: muted, fontSize: 12),
-                    ),
+                    if (meta.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        meta.join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: muted, fontSize: 12),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -741,8 +835,19 @@ class _TimelinePageState extends State<TimelinePage> {
       key: continuation
           ? null
           : _eventKeys.putIfAbsent(event.id, GlobalKey.new),
-      padding: const EdgeInsets.only(bottom: 12),
-      child: card,
+      padding: const EdgeInsets.only(bottom: 14),
+      child: showTimeColumn
+          ? Builder(
+              builder: (context) => Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  _timeSlot(context, event, continuation, ended),
+                  const SizedBox(width: 8),
+                  Expanded(child: card),
+                ],
+              ),
+            )
+          : card,
     );
   }
 }

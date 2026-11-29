@@ -98,4 +98,55 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('时间显示在首页卡片左端，未定时间显示未定', (tester) async {
+    final today = dayOf(DateTime.now());
+    final timed = Event(
+      id: 'timed',
+      title: '早会',
+      date: today,
+      start: today.add(const Duration(hours: 9, minutes: 30)),
+      end: today.add(const Duration(hours: 11)),
+      location: '302室',
+    );
+    final untimed = Event(id: 'untimed', title: '买牛奶', date: today);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: dailyTheme(),
+        home: TimelinePage(store: MemoryEventStore([timed, untimed])),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('09:30'), findsOneWidget);
+    expect(find.text('11:00'), findsOneWidget);
+    expect(find.text('未定'), findsOneWidget);
+    expect(find.textContaining('302室'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('09:30')).dx,
+      lessThan(tester.getTopLeft(find.text('早会')).dx),
+    );
+    expect(
+      tester.getTopLeft(find.text('未定')).dx,
+      lessThan(tester.getTopLeft(find.text('买牛奶')).dx),
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('非昨今明日的日期标题不重复显示日期', (tester) async {
+    final target = dayOf(DateTime.now()).add(const Duration(days: 3));
+    final event = Event(id: 'future', title: '三天后', date: target);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: dailyTheme(),
+        home: TimelinePage(store: MemoryEventStore([event])),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final dateText = '${target.month} 月 ${target.day} 日';
+    expect(find.text(dateText), findsOneWidget);
+    expect(find.textContaining(dateText), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
