@@ -24,12 +24,11 @@
 
 ---
 
-## 2. スクリーンショット（Screenshots）
+## 2. 実機スクリーンショット（Screenshots）
 
-<!-- GitHubアップロード後、docs/screenshots/ に実機スクリーンショットを配置すると表示されます -->
-| 統合タイムライン画面 | 予定・記録エディタ（重複検知） | バックアップ・復元（マージ対応） |
+| 統合タイムライン（過去×未来） | 詳細画面（URL自動リンク＆地図連携） | 予定・記録エディタ |
 | :---: | :---: | :---: |
-| *(Screenshot: Timeline)* | *(Screenshot: Editor)* | *(Screenshot: Backup)* |
+| <img src="docs/screenshots/1_timeline.png" width="250" alt="Timeline"/> | <img src="docs/screenshots/2_detail.png" width="250" alt="Detail"/> | <img src="docs/screenshots/3_editor.png" width="250" alt="Editor"/> |
 
 ---
 
