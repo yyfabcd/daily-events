@@ -1,43 +1,113 @@
-# 日常（暂定名）
+# ChronoLog (日常) — Local-First Personal Timeline & Schedule App
 
-面向安卓的个人时间事件应用，采用 Flutter / Dart 与本地 SQLite。
+![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white)
+![Dart](https://img.shields.io/badge/Dart-3.13+-0175C2?logo=dart&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-Local--First-003B57?logo=sqlite&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-14_Suites-2EA043)
+![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)
 
-产品范围与交互规则以 [开发交接文档](时间事件软件-开发交接资料/开发交接文档.md) 为准。
+**「過去の行動記録」と「未来の予定」を単一の時系列（タイムライン）上でシームレスに扱う、ローカルファースト（完全オフライン動作）の個人向けスケジュール・記録管理アプリです。**
 
-## 开发起点
+> *A local-first Android timeline application built with Flutter and SQLite that unifies past activity logs and upcoming schedules into a single chronological view, featuring transactional draft persistence and schema-validated JSON backup.*
 
-- SDK 放在 `.tools/flutter`，不提交到代码仓库，不修改系统 PATH。
-- 应用工程目录：`daily_events`；开发包名前缀暂用 `dev.local`，发布前确定正式身份。
-- 展示名称暂用「日常」。
-- 首阶段完成环境检查、生成安卓工程、建立三个页面与时间规则测试，再接入 SQLite。
-- 不加入通知、完成打卡、事件关联、登录或云同步。
+---
 
-环境记录与下一步见 [开发进度](docs/开发进度.md)。
+## 1. 開発背景・解決したい課題（Background & Motivation）
 
-在项目根目录运行：
+既存のカレンダーアプリやToDoアプリの多くは「未来の予定管理」と「過去の行動ログ（日記・メモ）」が別々の画面やアプリに分断されており、以下の課題を感じていました。
 
-```powershell
-.\flutter.ps1 doctor -v
-.\flutter.ps1 analyze
-.\flutter.ps1 test
-# 安卓手机连接并授权 USB 调试/USB 安装后：
-.\flutter.ps1 run
+* **振り返りと予定確認の分断**：「今日・直近で何をしたか」を振り返りながら「明日以降の予定」を調整する際、画面を行き来する必要がある。
+* **参照情報（URL・場所）の散逸**：会議のZoomリンクや会場住所をメールやチャットから毎回探し直す手間が発生する。
+* **入力中のデータ消失とプライバシー**：ネットワーク環境に依存せず即座に起動・保存でき、編集途中の内容も安全に保持されるローカル完結型のツールが欲しい。
+
+これらを解決するため、**「1本のタイムラインへの集約」「300msデバウンスによる自動下書き永続化」「厳密なスキーマ検証付きJSONバックアップ」** を備えた本アプリを設計・開発しました。
+
+---
+
+## 2. スクリーンショット（Screenshots）
+
+<!-- GitHubアップロード後、docs/screenshots/ に実機スクリーンショットを配置すると表示されます -->
+| 統合タイムライン画面 | 予定・記録エディタ（重複検知） | バックアップ・復元（マージ対応） |
+| :---: | :---: | :---: |
+| *(Screenshot: Timeline)* | *(Screenshot: Editor)* | *(Screenshot: Backup)* |
+
+---
+
+## 3. 主な機能（Key Features）
+
+* **過去×未来の統合タイムライン表示**
+  * 日付・開始時刻の自然順ソートに加え、長期間のデータでも高速に描画するため **最大15日付グループ単位のセグメント分割表示（ページネーション）** と「日付ジャンプ」「全文検索」「直近3日間のサマリー」「未定（日付未設定）プール」を実装。
+* **外部リンク・地図アプリ連携**
+  * メモ欄内のURL（`http` / `https` / `www`）を自動認識し、閲覧時はワンタップでブラウザ起動、編集時は通常のテキスト選択が可能なデュアルモードUIを実装。場所欄からはネイティブ地図アプリの起動（未導入環境ではワンタップコピー）に対応。
+* **予定の重複検知と6秒間の削除Undo**
+  * 時間帯が重複する既存予定がある場合は警告を提示しつつ柔軟な保存を許容。誤削除時はゴミ箱画面を増やさず、インメモリスナップショットを用いた **6秒間のトランザクション復元（Undo）** でシンプルさと安全性を両立。
+* **自動下書き保存（Draft Auto-Save）**
+  * 新規作成（`new`）および既存編集（`event:<id>`）の入力停止300ms後、ならびにバックグラウンド移行時に自動でSQLiteへ退避。
+* **JSONエクスポート＆プレビュー付きマージ復元**
+  * 正式レコードと未確定の下書きの双方をJSON形式で書き出し・読み込み可能。同一ID競合時はローカルデータを保護する安全なマージ復元を実装。
+
+---
+
+## 4. アーキテクチャと技術的な工夫（Architecture & Engineering Highlights）
+
+```mermaid
+flowchart LR
+    UI["UI Layer\n(Timeline / Editor / Detail / Backup)"] --> Domain["Domain Layer\n(Event / Draft / Summary)"]
+    UI --> Store["EventStore / BackupStore\n(Abstract Interface)"]
+    Store --> SQLite["SqliteEventStore\n(sqflite / sqflite_common_ffi)"]
+    SQLite --> DB[("SQLite DB v2\nevents + drafts")]
 ```
 
-当前为 0.3.8 本地存储测试版：事件保存到 SQLite，重开及覆盖更新后保留；未提交编辑自动保存为独立草稿。详情右上角菜单可删除事件，随后可在底部提示中撤销，提示约 6 秒后自动关闭。按用户最新决定，不设置回收站；提示消失或关闭应用后无法撤销。界面沿用莫奈风格背景，首页采用左端时间列与竖线连接展示，支持滚动时间、搜索、日期跳转、尚未安排和三天摘要。
+### ① SQLレベルの整合性制約とトランザクション設計
+* `PRAGMA user_version = 2` に基づく段階的マイグレーションを実装（ダウングレード拒否・破損ファイル保護付き）。
+* ドメイン層だけでなくSQLiteテーブル定義にも `CHECK` 制約（空白タイトル禁止、日付と開始・終了時刻の前後関係検証）と複合インデックス `events_timeline(event_date, start_time, sort_order, id)` を設定。
+* **下書き競合（Race Condition）の防止**：デバウンス保存を直列キューで制御し、「正式保存＋対応する下書き削除」を単一トランザクション内でコミットすることで、遅延した非同期書き込みが古い下書きを再生成するバグを防止しています。
 
-编辑事件时，时间与其他安排重叠会提示对应事件，仍可保存。
+### ② 厳密なバックアップ・パーサ検証（Defensive Parsing）
+* `EventBackup.parse()` にてフォーマット識別子・バージョン・必須カラム集合の完全一致・ISO-8601日付形式・重複ID検査を実施し、不正なJSONによるDB汚染を水際で防いでいます。
 
-长时间线按日期分段显示，每段最多 15 个日期组。搜索可找到全部日期的记录，「跳转日期」可直接打开相应日期段。同一天内事件按日期与开始时间自然排序。
+### ③ 14本の単体・Widgetテストと実機隔離スモークテスト
+* `sqflite_common_ffi` を活用し、モックに頼らず**実SQLiteファイルに対するマイグレーション、トランザクションロールバック、下書き隔離、ページング**の自動テスト（`daily_events/test/` 配下に計14ファイル）を整備。
+* 実機検証では本番DBを汚染しないよう、専用パッケージ名（`dev.local.daily_events.storage_test`）でビルド・再起動永続化を検証する2段階スモークテストを構成しています。
 
-事件详情中的地点支持点击「查看地图」调用本机地图应用（无可用地图时可一键复制地点）；备注中的 http、https 和 www 网址可点按打开，编辑备注时可照常选字。
+> より詳細なマイグレーション仕様・トランザクション制御・実機分離テストの構成については **[docs/ARCHITECTURE_JA.md](docs/ARCHITECTURE_JA.md)** をご参照ください。
 
-背景素材、页面对应关系与完整生成提示词见 [素材说明](daily_events/assets/backgrounds/README.md)。图片随安装包离线提供，不使用网络图、轮播或实时模糊。
+---
 
-检查手机手感时使用 profile 模式（本轮手机安装的也是此模式）：
+## 5. ディレクトリ構成（Project Structure）
 
-```powershell
-.\flutter.ps1 run --profile -d <手机设备ID>
+```text
+daily_events/
+├── lib/
+│   ├── domain/          # ドメインモデル・時間整合性ロジック (event.dart, draft.dart, summary.dart)
+│   ├── data/            # 抽象ストア・SQLite実装・JSONバックアップ検証 (sqlite_event_store.dart, backup.dart)
+│   ├── ui/              # 画面・カスタムコンポーネント (timeline.dart, editor.dart, detail.dart, note_text.dart 等)
+│   └── main.dart        # エントリポイント
+└── test/                # 単体テスト・Widgetテスト一式 (計14スイート)
 ```
 
-首页「更多 → 备份与恢复」可导出事件和草稿为 JSON，或预览后合并导入。相同 ID 保留本机记录。卸载或清除数据前请先导出备份。数据库结构、迁移、草稿写入边界及安全隔离的手机测试命令见 [数据库设计](docs/数据库设计.md)。原始交接文件中的界面稿持续作为视觉依据。
+---
+
+## 6. セットアップとテスト実行（Getting Started）
+
+### 必要環境
+* Flutter SDK (Dart `^3.13.7`)
+* Android SDK / 実機またはエミュレータ
+
+### 実行コマンド
+
+```bash
+cd daily_events
+
+# 依存パッケージの取得
+flutter pub get
+
+# 静的解析（Lintチェック）
+flutter analyze
+
+# 全単体・Widgetテストの実行（14スイート）
+flutter test
+
+# Android実機またはエミュレータでの起動
+flutter run
+```

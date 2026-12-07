@@ -1,8 +1,44 @@
+# Local SDK & tooling
 .tools/
 .local/
+flutter.ps1
+test-storage-phone.ps1
+
+# Internal Chinese dev handoff & scratch docs (keep local, exclude from public GitHub)
+.local_README_backup.md
+时间事件软件-开发交接资料/
+docs/开发进度.md
+docs/数据库设计.md
+daily_events/assets/backgrounds/README.md
+
+# Databases & logs
 *.log
 *.db
 *.db-*
 *.sqlite
 *.sqlite3
 *.sqlite3-*
+
+# Flutter / Dart / Build artifacts
+**/doc/api/
+**/ios/Flutter/.last_build_id
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.pub-cache/
+**/.pub/
+**/build/
+**/coverage/
+app.*.symbols
+app.*.map.json
+
+# IDE & OS files
+*.iml
+*.ipr
+*.iws
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+"docs/\346\226\260\347\252\227\345\217\243\345\274\200\345\217\221\344\272\244\346\216\245-2026-11-29.md"
